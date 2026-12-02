@@ -4,12 +4,18 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import net.flipper.bridge.connection.feature.common.api.FDeviceFeature
@@ -45,6 +51,7 @@ import net.flipper.core.busylib.ktx.common.exponentialRetry
 import net.flipper.core.busylib.ktx.common.orElse
 import net.flipper.core.busylib.ktx.common.tryCast
 import net.flipper.core.busylib.log.LogTagProvider
+import net.flipper.core.busylib.log.error
 import net.flipper.core.busylib.log.info
 
 @Suppress("UnusedPrivateProperty", "LongParameterList")
@@ -64,6 +71,14 @@ class FFirmwareUpdateFeatureApiImpl(
 
     private val availableVersionFlow = combinedFlows.availableVersionFlow
     override val updateStatusFlow = combinedFlows.updateStatusFlow.wrap()
+
+    private val isLanUpdateFlow = deviceApi
+        .tryCast<FHTTPDeviceApi>()
+        ?.hasCapability(FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED)
+        .orElse { false }
+        .distinctUntilChanged()
+
+    private val lanCheckRequestFlow = MutableSharedFlow<Unit>()
 
     override suspend fun setAutoUpdate(isEnabled: Boolean): CResult<Unit> {
         val request = AutoUpdate(
@@ -89,15 +104,25 @@ class FFirmwareUpdateFeatureApiImpl(
         }, mapper = { it.isEnabled })
         .wrap()
 
-    override val updateVersionFlow = deviceApi
-        .tryCast<FHTTPDeviceApi>()
-        ?.hasCapability(FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED)
-        .orElse { false }
-        .distinctUntilChanged()
+    override val updateVersionFlow = isLanUpdateFlow
         .flatMapLatest { useRestApiVersion ->
             info { "#updateVersionFlow useRestApiVersion: $useRestApiVersion" }
             if (useRestApiVersion) {
-                lanUpdateVersionProvider.get()
+                lanCheckRequestFlow
+                    .map { true }
+                    .onStart { emit(false) }
+                    .flatMapLatest { isRequestedByUser ->
+                        if (!isRequestedByUser) return@flatMapLatest lanUpdateVersionProvider.get()
+                        flow {
+                            emit(BsbUpdateVersion.CheckingOnBBInProgress)
+                            emit(lanUpdateVersionProvider.get(retries = USER_CHECK_RETRIES).first())
+                            emitAll(lanUpdateVersionProvider.get())
+                        }.catch { t ->
+                            error(t) { "#updateVersionFlow could not check for updates" }
+                            emit(BsbUpdateVersion.FailedToCheck)
+                            emitAll(lanUpdateVersionProvider.get())
+                        }
+                    }
             } else {
                 availableVersionFlow
                     .map { version ->
@@ -146,6 +171,17 @@ class FFirmwareUpdateFeatureApiImpl(
         .asFlow()
         .wrap()
 
+    override suspend fun checkForUpdates(): CResult<Unit> {
+        if (isLanUpdateFlow.first()) {
+            lanCheckRequestFlow.emit(Unit)
+            return CResult.success(Unit)
+        }
+        return rpcFeatureApi.fRpcUpdaterApi
+            .startUpdateCheck()
+            .map { }
+            .toCResult()
+    }
+
     @Inject
     @ContributesIntoMap(BusyLibGraph::class, binding<FDeviceFeatureApi.Factory>())
     @FDeviceFeatureKey(FDeviceFeature.FIRMWARE_UPDATE)
@@ -186,3 +222,4 @@ class FFirmwareUpdateFeatureApiImpl(
 
 private const val DEFAULT_AUTO_UPDATE_INTERVAL_START = "00:00"
 private const val DEFAULT_AUTO_UPDATE_INTERVAL_END = "08:00"
+private const val USER_CHECK_RETRIES = 2L

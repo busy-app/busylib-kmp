@@ -368,12 +368,9 @@ class FirmwareUpdaterApiImpl(
     }
 
     override suspend fun checkForUpdates(): CResult<Unit> {
-        return fFeatureProvider.getSync<FRpcFeatureApi>()
-            ?.fRpcUpdaterApi
-            ?.startUpdateCheck()
-            ?.map { }
-            ?.toCResult()
-            ?: CResult.failure(IllegalStateException("RPC feature is null"))
+        return fFeatureProvider.getSync<FFirmwareUpdateFeatureApi>()
+            ?.checkForUpdates()
+            ?: CResult.failure(IllegalStateException("Firmware update feature is null"))
     }
 
     // Reset updater when connected to another device
