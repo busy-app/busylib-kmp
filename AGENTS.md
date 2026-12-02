@@ -68,8 +68,8 @@ To run tests: `./gradlew allTests`
 ## CI
 
 GitHub Actions in `.github/workflows/`:
-- `pr.yml` runs Gradle-wrapper validation → detekt → `allTests` → Compose sample build → publishes PR artifacts to Reposilite as version `pr-{NUMBER}` → posts a comment with download links and XCFramework hash.
-- `release.yml` + `call-release-*.yml` handle Maven Central, internal Reposilite, and XCFramework release publishing.
+- `pr.yml` runs Gradle-wrapper validation → detekt → `allTests` → Compose sample build → publishes PR artifacts to the internal Maven (Cloudflare R2 bucket `maven-artifacts-mobile`) as version `pr-{NUMBER}` → posts a comment with download links and XCFramework hash.
+- `release.yml` + `call-release-*.yml` handle Maven Central, internal Maven (R2), and XCFramework release publishing.
 
 When a PR CI run fails: check detekt output (custom rules listed above are the most frequent cause), then `allTests`, then sample validation (API breakage usually surfaces here).
 
