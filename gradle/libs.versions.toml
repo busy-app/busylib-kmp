@@ -39,6 +39,7 @@ detekt-ruleset-compose = "0.6.7" # https://github.com/mrmans0n/compose-rules/rel
 detekt-ruleset-decompose = "2.0.0" # https://github.com/LionZXY/detekt-decompose-rule/releases
 wire = "7.0.4"
 rwmutex = "1.0.0"
+jna = "5.19.1" # https://github.com/java-native-access/jna/releases
 
 [libraries]
 kotlinx-crypto = { module = "dev.whyoleg.cryptography:cryptography-core", version.ref = "kotlinx-crypto" }
@@ -70,6 +71,9 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 kotlin-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlin-immutable" }
 
 rwmutex = { module = "com.mayakapps.rwmutex:rwmutex", version.ref = "rwmutex" }
+
+jna-core = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 
 jetbrains-compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "compose-plugin" }
 jetbrains-compose-material = { group = "org.jetbrains.compose.material", name = "material", version.ref = "compose-plugin" }

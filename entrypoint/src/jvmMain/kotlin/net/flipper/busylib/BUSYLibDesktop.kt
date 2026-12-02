@@ -23,6 +23,7 @@ import net.flipper.tools.debug.api.api.DebugToolsApi
 import net.flipper.tools.drawtool.api.DrawToolStatusesApi
 import net.flipper.tools.drawtool.api.DrawToolSyncApi
 import net.flipper.tools.multistream.api.MultiStreamApi
+import net.flipper.tools.oncall.api.OnCallSingletonApi
 import kotlin.collections.forEach
 
 @Inject
@@ -36,6 +37,7 @@ class BUSYLibDesktop(
     override val drawToolStatusesApi: DrawToolStatusesApi,
     override val drawToolSyncApi: DrawToolSyncApi,
     private val startUpListeners: Set<InternalBUSYLibStartupListener>,
+    val onCallSingletonApi: OnCallSingletonApi,
     override val busyFirmwareDirectoryChannelApi: BusyFirmwareDirectoryChannelApi,
     override val eventBus: EventBusApi,
     override val debugToolsApi: DebugToolsApi
