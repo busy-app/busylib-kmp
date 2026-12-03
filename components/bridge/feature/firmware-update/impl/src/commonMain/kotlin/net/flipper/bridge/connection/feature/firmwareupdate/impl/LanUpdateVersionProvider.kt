@@ -30,8 +30,8 @@ class LanUpdateVersionProvider(
     private val fDeviceInfoFeatureApi: FDeviceInfoFeatureApi
 ) : LogTagProvider by TaggedLogger("LanUpdateVersionProvider") {
 
-    private suspend fun getBsbFirmwareUpdateTarget(retries: Long): BsbFirmwareUpdateTarget? {
-        return exponentialRetry(retries = retries) {
+    private suspend fun getBsbFirmwareUpdateTarget(): BsbFirmwareUpdateTarget? {
+        return exponentialRetry {
             fDeviceInfoFeatureApi
                 .getDeviceFirmware()
                 .toKotlinResult()
@@ -50,11 +50,10 @@ class LanUpdateVersionProvider(
 
     private suspend fun requireVersionFromRestApi(
         bsbFirmwareChannelId: BsbFirmwareChannelId,
-        target: BsbFirmwareUpdateTarget,
-        retries: Long
+        target: BsbFirmwareUpdateTarget
     ): BsbUpdateVersion.ReadyToUpdate.Url {
         val channelId = bsbFirmwareChannelId.id
-        return exponentialRetry(retries = retries) {
+        return exponentialRetry {
             runSuspendCatching {
                 val bsbFirmwareUpdateVersion = busyFirmwareDirectoryApi
                     .getFirmwareDirectory()
@@ -85,22 +84,21 @@ class LanUpdateVersionProvider(
     }
 
     private fun getBsbUpdateVersionUrl(
-        target: BsbFirmwareUpdateTarget,
-        retries: Long
+        target: BsbFirmwareUpdateTarget
     ): Flow<BsbUpdateVersion.ReadyToUpdate.Url> {
         return busyFirmwareDirectoryChannelApi
             .getChannelIdFlow()
             .map { bsbFirmwareChannelId ->
                 info { "#updateVersionFlow using channel: $bsbFirmwareChannelId" }
-                requireVersionFromRestApi(bsbFirmwareChannelId, target, retries)
+                requireVersionFromRestApi(bsbFirmwareChannelId, target)
             }
     }
 
-    suspend fun get(retries: Long = Long.MAX_VALUE): Flow<BsbUpdateVersion> {
-        val target = getBsbFirmwareUpdateTarget(retries) ?: return flowOf(BsbUpdateVersion.FailedToCheck)
+    suspend fun get(): Flow<BsbUpdateVersion> {
+        val target = getBsbFirmwareUpdateTarget() ?: return flowOf(BsbUpdateVersion.FailedToCheck)
         return fDeviceInfoFeatureApi.deviceVersionFlow
             .flatMapLatest { bsbBusyBarVersion ->
-                getBsbUpdateVersionUrl(target, retries).map { urlVersion -> bsbBusyBarVersion to urlVersion }
+                getBsbUpdateVersionUrl(target).map { urlVersion -> bsbBusyBarVersion to urlVersion }
             }
             .map { (bsbVersion, urlVersion) ->
                 when (urlVersion.firmwareChannel) {
