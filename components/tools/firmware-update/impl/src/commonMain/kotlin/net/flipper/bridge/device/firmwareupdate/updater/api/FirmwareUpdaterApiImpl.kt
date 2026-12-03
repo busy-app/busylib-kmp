@@ -367,6 +367,10 @@ class FirmwareUpdaterApiImpl(
         }.await()
     }
 
+    @Deprecated(
+        message = "Always asks the bar to check, which changes nothing over LAN",
+        replaceWith = ReplaceWith("startUpdateCheck()")
+    )
     override suspend fun checkForUpdates(): CResult<Unit> {
         return fFeatureProvider.getSync<FRpcFeatureApi>()
             ?.fRpcUpdaterApi
@@ -374,6 +378,12 @@ class FirmwareUpdaterApiImpl(
             ?.map { }
             ?.toCResult()
             ?: CResult.failure(IllegalStateException("RPC feature is null"))
+    }
+
+    override suspend fun startUpdateCheck(): CResult<Unit> {
+        return fFeatureProvider.getSync<FFirmwareUpdateFeatureApi>()
+            ?.checkForUpdates()
+            ?: CResult.failure(IllegalStateException("Firmware update feature is null"))
     }
 
     // Reset updater when connected to another device

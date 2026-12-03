@@ -17,8 +17,11 @@ interface FirmwareUpdaterApi {
     suspend fun stopFirmwareUpdate(): CResult<Unit>
     suspend fun startUpdateInstall(): StartUpdateResponse
 
-    /**
-     * Required for button on Firmware settings screen
-     */
+    @Deprecated(
+        message = "Always asks the bar to check, which changes nothing over LAN",
+        replaceWith = ReplaceWith("startUpdateCheck()")
+    )
     suspend fun checkForUpdates(): CResult<Unit>
+
+    suspend fun startUpdateCheck(): CResult<Unit>
 }
