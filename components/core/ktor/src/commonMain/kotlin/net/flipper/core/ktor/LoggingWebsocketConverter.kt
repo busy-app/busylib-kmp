@@ -10,12 +10,14 @@ import kotlinx.serialization.json.Json
 import net.flipper.busylib.kmp.components.core.buildkonfig.BuildKonfig
 import net.flipper.core.busylib.log.LogTagProvider
 import net.flipper.core.busylib.log.verbose
+import net.flipper.core.ktor.logmask.SecretFieldLogMask
 
 internal class LoggingWebsocketConverter(
     json: Json,
 ) : WebsocketContentConverter, LogTagProvider {
     override val TAG = "LoggingWebsocketConverter"
     private val delegate = KotlinxWebsocketSerializationConverter(json)
+    private val secretFieldLogMask = SecretFieldLogMask()
 
     override suspend fun serialize(
         charset: Charset,
@@ -28,7 +30,7 @@ internal class LoggingWebsocketConverter(
 
             else -> frame.toString()
         }
-        verbose { ">>>>>>> $text" }
+        verbose { ">>>>>>> ${secretFieldLogMask.mask(text)}" }
         return frame
     }
 
@@ -43,7 +45,7 @@ internal class LoggingWebsocketConverter(
             else -> content.toString()
         }
         if (BuildKonfig.IS_EVENT_SPAM_LOG_ENABLED) {
-            verbose { "<<<<<<< $text" }
+            verbose { "<<<<<<< ${secretFieldLogMask.mask(text)}" }
         }
         if (delegate.isApplicable(content)) {
             val result = delegate.deserialize(charset, typeInfo, content)
