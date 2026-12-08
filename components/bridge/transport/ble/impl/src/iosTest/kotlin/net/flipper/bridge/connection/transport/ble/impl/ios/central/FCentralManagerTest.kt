@@ -264,6 +264,47 @@ class FCentralManagerTest {
             assertEquals(FPeripheralState.DISCONNECTED, device.stateStream.value)
         }
 
+    @Test
+    fun GIVEN_device_with_pairing_mode_company_id_WHEN_discovered_THEN_device_is_listed() = runTest {
+        val sut = createSut()
+        val peripheral = RecordingPeripheral()
+
+        sut.manager.emitDidDiscover(peripheral, manufacturerData = byteArrayOf(0x29, 0x0E, 0x01, 0x02))
+        advanceUntilIdle()
+
+        assertEquals(setOf(peripheral.identifier), sut.sut.discoveredStream.value.map { it.id }.toSet())
+    }
+
+    @Test
+    fun GIVEN_paired_device_without_manufacturer_data_WHEN_discovered_THEN_device_is_skipped() = runTest {
+        val sut = createSut()
+
+        sut.manager.emitDidDiscover(RecordingPeripheral(), manufacturerData = null)
+        advanceUntilIdle()
+
+        assertTrue(sut.sut.discoveredStream.value.isEmpty())
+    }
+
+    @Test
+    fun GIVEN_device_with_other_company_id_WHEN_discovered_THEN_device_is_skipped() = runTest {
+        val sut = createSut()
+
+        sut.manager.emitDidDiscover(RecordingPeripheral(), manufacturerData = byteArrayOf(0x0E, 0x29))
+        advanceUntilIdle()
+
+        assertTrue(sut.sut.discoveredStream.value.isEmpty())
+    }
+
+    @Test
+    fun GIVEN_manufacturer_data_shorter_than_company_id_WHEN_discovered_THEN_device_is_skipped() = runTest {
+        val sut = createSut()
+
+        sut.manager.emitDidDiscover(RecordingPeripheral(), manufacturerData = byteArrayOf(0x29))
+        advanceUntilIdle()
+
+        assertTrue(sut.sut.discoveredStream.value.isEmpty())
+    }
+
     private data class Sut(
         val manager: RecordingCentralManager,
         val sut: FCentralManager,
