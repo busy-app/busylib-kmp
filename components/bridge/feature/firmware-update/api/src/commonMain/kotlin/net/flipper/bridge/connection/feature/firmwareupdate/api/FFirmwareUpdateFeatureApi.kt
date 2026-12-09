@@ -15,4 +15,6 @@ interface FFirmwareUpdateFeatureApi : FDeviceFeatureApi {
 
     val updateVersionFlow: WrappedStateFlow<BsbUpdateVersion>
     val updateVersionChangelog: WrappedFlow<String?>
+
+    suspend fun checkForUpdates(): CResult<Unit>
 }

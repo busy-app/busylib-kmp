@@ -25,11 +25,11 @@ on:
       ORG_GRADLE_PROJECT_SIGNINGINMEMORYKEYPASSWORD:
         description: "Password of the signing PGP key"
         required: true
-      ORG_GRADLE_PROJECT_FLIPPERMAVEN_USERNAME:
-        description: "User name of the Flipper Maven repository"
+      FLIPPER_R2_ACCESS_KEY_ID:
+        description: "Access key ID of the maven-artifacts-mobile R2 bucket"
         required: true
-      ORG_GRADLE_PROJECT_FLIPPERMAVEN_PASSWORD:
-        description: "Password of the Flipper Maven repository"
+      FLIPPER_R2_SECRET_ACCESS_KEY:
+        description: "Secret access key of the maven-artifacts-mobile R2 bucket"
         required: true
     outputs:
       HASH_XCFRAMEWORK_DEBUG:
@@ -48,8 +48,8 @@ jobs:
       ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.ORG_GRADLE_PROJECT_SIGNINGINMEMORYKEYID }}
       ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.ORG_GRADLE_PROJECT_SIGNINGINMEMORYKEYPASSWORD }}
       ORG_GRADLE_PROJECT_current_flavor_type: ${{ inputs.FLAVOR_TYPE }}
-      ORG_GRADLE_PROJECT_flipperMavenUsername: ${{ secrets.ORG_GRADLE_PROJECT_FLIPPERMAVEN_USERNAME }}
-      ORG_GRADLE_PROJECT_flipperMavenPassword: ${{ secrets.ORG_GRADLE_PROJECT_FLIPPERMAVEN_PASSWORD }}
+      ORG_GRADLE_PROJECT_flipperMavenAccessKey: ${{ secrets.FLIPPER_R2_ACCESS_KEY_ID }}
+      ORG_GRADLE_PROJECT_flipperMavenSecretKey: ${{ secrets.FLIPPER_R2_SECRET_ACCESS_KEY }}
     outputs:
       HASH_XCFRAMEWORK_DEBUG: ${{ steps.hashes.outputs.hash_debug }}
       HASH_XCFRAMEWORK_RELEASE: ${{ steps.hashes.outputs.hash_release }}

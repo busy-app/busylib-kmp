@@ -161,6 +161,9 @@ kotlin {
         implementation(projects.components.watchers.desktop)
         implementation(projects.components.bridge.transport.tcp.lan.impl)
         implementation(projects.components.bridge.lanmonitor.impl)
+
+        api(projects.components.tools.oncall.api)
+        implementation(projects.components.tools.oncall.impl)
     }
 }
 
