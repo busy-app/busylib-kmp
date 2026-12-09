@@ -117,11 +117,43 @@ class SecretFieldLogMaskTest {
     }
 
     @Test
+    fun GIVEN_very_long_tokens_WHEN_masked_THEN_tokens_are_replaced() {
+        val token = "a\\\"".repeat(LONG_TOKEN_REPEAT)
+        val message = """{"access_token":"$token","refresh_token":"$token","expires_in":3600}"""
+
+        val masked = secretFieldLogMask.mask(message)
+
+        assertEquals("""{"access_token":"***","refresh_token":"***","expires_in":3600}""", masked)
+    }
+
+    @Test
+    fun GIVEN_unterminated_secret_value_WHEN_masked_THEN_message_is_unchanged() {
+        val message = """{"token":"abc\""""
+
+        val masked = secretFieldLogMask.mask(message)
+
+        assertEquals(message, masked)
+    }
+
+    @Test
+    fun GIVEN_empty_secret_followed_by_secret_WHEN_masked_THEN_both_are_replaced() {
+        val message = """{"token":"","password":"p"}"""
+
+        val masked = secretFieldLogMask.mask(message)
+
+        assertEquals("""{"token":"***","password":"***"}""", masked)
+    }
+
+    @Test
     fun GIVEN_fields_that_only_start_with_token_WHEN_masked_THEN_they_are_unchanged() {
         val message = """{"token_type": "Bearer", "tokens": "two"}"""
 
         val masked = secretFieldLogMask.mask(message)
 
         assertEquals(message, masked)
+    }
+
+    private companion object {
+        const val LONG_TOKEN_REPEAT = 100_000
     }
 }
