@@ -32,6 +32,7 @@ import net.flipper.bridge.connection.feature.provider.api.getFiltered
 import net.flipper.bridge.connection.orchestrator.api.FDeviceOrchestrator
 import net.flipper.bridge.connection.orchestrator.api.model.FDeviceConnectStatus
 import net.flipper.busylib.core.di.BusyLibGraph
+import net.flipper.busylib.core.wrapper.wrap
 import net.flipper.core.busylib.ktx.common.SingleJobMode
 import net.flipper.core.busylib.ktx.common.asSingleJobScope
 import net.flipper.core.busylib.ktx.common.tryCast
@@ -57,6 +58,9 @@ class OnCallSingletonApiImpl(
 
     private val singleJobScope = scope.asSingleJobScope()
     private val animationFlow = MutableStateFlow<OnCallAnimation?>(null)
+    private val onCallStateFlow = animationFlow
+        .map { animation -> animation != null }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     private val localRouteFlow: StateFlow<LocalRoute> = orchestrator.getState()
         .distinctUntilChangedBy { status -> status.tryCast<FDeviceConnectStatus.Connected>()?.deviceApi }
@@ -157,6 +161,8 @@ class OnCallSingletonApiImpl(
             }
         }
     }
+
+    override fun getOnCallState() = onCallStateFlow.wrap()
 
     override fun start(animation: OnCallAnimation) {
         info { "Start on-call with $animation" }
