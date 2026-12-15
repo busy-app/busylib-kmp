@@ -38,7 +38,7 @@ class BUSYBarHttpEngine(
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         return rwMutex.withReadLock {
-            check(closed.not() && engineJob.isActive) { "Engine is closed" }
+            check(engineJob.isActive) { "Engine is closed" }
             val newRequest = HttpRequestBuilder().takeFrom(data)
 
             newRequest.url.host = host
