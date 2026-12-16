@@ -9,7 +9,7 @@ internal data class SemVer(
     val minorVersion: Int,
     val patchVersion: Int? = null,
     val additionalVersion: Int? = null,
-    val preRelease: String? = null
+    val isReleaseCandidate: Boolean = false
 ) : Comparable<SemVer> {
 
     override fun compareTo(other: SemVer): Int {
@@ -17,13 +17,7 @@ internal data class SemVer(
         if (releaseComparison != 0) {
             return releaseComparison
         }
-
-        return when {
-            preRelease == other.preRelease -> 0
-            preRelease == null -> 1
-            other.preRelease == null -> -1
-            else -> preRelease.compareTo(other.preRelease)
-        }
+        return other.isReleaseCandidate.compareTo(isReleaseCandidate)
     }
 
     private fun compareReleaseNumbers(other: SemVer): Int {
@@ -56,18 +50,16 @@ internal data class SemVer(
             patchVersion != null -> "$majorVersion.$minorVersion.$patchVersion"
             else -> "$majorVersion.$minorVersion"
         }
-        return if (preRelease != null) "$releaseNumbers-$preRelease" else releaseNumbers
+        return if (isReleaseCandidate) "$releaseNumbers$RELEASE_CANDIDATE_SUFFIX" else releaseNumbers
     }
 
     companion object {
+        private const val RELEASE_CANDIDATE_SUFFIX = "-rc"
+
         @Suppress("MagicNumber")
         fun fromString(version: String): SemVer? {
-            val releaseAndPreRelease = version.split("-", limit = 2)
-            val preRelease = releaseAndPreRelease.getOrNull(1)
-            if (preRelease?.isEmpty() == true) {
-                return null
-            }
-            val versionParts = releaseAndPreRelease.first().split(".")
+            val isReleaseCandidate = version.endsWith(RELEASE_CANDIDATE_SUFFIX)
+            val versionParts = version.removeSuffix(RELEASE_CANDIDATE_SUFFIX).split(".")
             if (versionParts.size < 2 || versionParts.size > 4) {
                 return null
             }
@@ -77,7 +69,7 @@ internal data class SemVer(
                     minorVersion = versionParts[1].toInt(),
                     patchVersion = versionParts.getOrNull(2)?.toInt(),
                     additionalVersion = versionParts.getOrNull(3)?.toInt(),
-                    preRelease = preRelease
+                    isReleaseCandidate = isReleaseCandidate
                 )
             }.getOrNull()
         }
