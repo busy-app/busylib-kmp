@@ -119,11 +119,16 @@ class LanUpdateVersionProvider(
                             return@map urlVersion
                         }
 
-                        if (urlSemVer > bsbSemVer) {
-                            info { "#get The new version $urlSemVer bigger than $bsbSemVer" }
+                        val isSameVersion = urlSemVer.compareTo(bsbSemVer) == 0
+                        val isInstalledReleaseCandidate = bsbRawVersion != bsbVersion.version
+                        val isUpdateFinal = urlRawVersion == urlVersion.version
+                        val isCandidatePromotedToRelease = isSameVersion && isInstalledReleaseCandidate && isUpdateFinal
+
+                        if (urlSemVer > bsbSemVer || isCandidatePromotedToRelease) {
+                            info { "#get The new version ${urlVersion.version} is newer than ${bsbVersion.version}" }
                             return@map urlVersion
                         } else {
-                            info { "#get The new version $urlSemVer smaller than $bsbSemVer" }
+                            info { "#get The version ${urlVersion.version} is not newer than ${bsbVersion.version}" }
                             return@map BsbUpdateVersion.NoUpdateAvailable
                         }
                     }
