@@ -106,29 +106,22 @@ class LanUpdateVersionProvider(
 
                     FirmwareChannel.RELEASE_CANDIDATE,
                     FirmwareChannel.RELEASE -> {
-                        val bsbRawVersion = bsbVersion.version.replace("-rc", "")
-                        val bsbSemVer = SemVer.fromString(bsbRawVersion)
+                        val bsbSemVer = SemVer.fromString(bsbVersion.version)
                         if (bsbSemVer == null) {
-                            warn { "#get could not detect bsb SemVer: $bsbRawVersion" }
+                            warn { "#get could not detect bsb SemVer: ${bsbVersion.version}" }
                             return@map urlVersion
                         }
-                        val urlRawVersion = urlVersion.version.replace("-rc", "")
-                        val urlSemVer = SemVer.fromString(urlRawVersion)
+                        val urlSemVer = SemVer.fromString(urlVersion.version)
                         if (urlSemVer == null) {
-                            warn { "#get could not detect url SemVer: $urlRawVersion" }
+                            warn { "#get could not detect url SemVer: ${urlVersion.version}" }
                             return@map urlVersion
                         }
 
-                        val isSameVersion = urlSemVer.compareTo(bsbSemVer) == 0
-                        val isInstalledReleaseCandidate = bsbRawVersion != bsbVersion.version
-                        val isUpdateFinal = urlRawVersion == urlVersion.version
-                        val isCandidatePromotedToRelease = isSameVersion && isInstalledReleaseCandidate && isUpdateFinal
-
-                        if (urlSemVer > bsbSemVer || isCandidatePromotedToRelease) {
-                            info { "#get The new version ${urlVersion.version} is newer than ${bsbVersion.version}" }
+                        if (urlSemVer > bsbSemVer) {
+                            info { "#get The new version $urlSemVer bigger than $bsbSemVer" }
                             return@map urlVersion
                         } else {
-                            info { "#get The version ${urlVersion.version} is not newer than ${bsbVersion.version}" }
+                            info { "#get The new version $urlSemVer smaller than $bsbSemVer" }
                             return@map BsbUpdateVersion.NoUpdateAvailable
                         }
                     }

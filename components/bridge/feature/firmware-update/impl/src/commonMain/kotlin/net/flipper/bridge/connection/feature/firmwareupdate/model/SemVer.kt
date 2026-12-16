@@ -8,10 +8,25 @@ internal data class SemVer(
     val majorVersion: Int,
     val minorVersion: Int,
     val patchVersion: Int? = null,
-    val additionalVersion: Int? = null
+    val additionalVersion: Int? = null,
+    val preRelease: String? = null
 ) : Comparable<SemVer> {
 
     override fun compareTo(other: SemVer): Int {
+        val releaseComparison = compareReleaseNumbers(other)
+        if (releaseComparison != 0) {
+            return releaseComparison
+        }
+
+        return when {
+            preRelease == other.preRelease -> 0
+            preRelease == null -> 1
+            other.preRelease == null -> -1
+            else -> preRelease.compareTo(other.preRelease)
+        }
+    }
+
+    private fun compareReleaseNumbers(other: SemVer): Int {
         var comparableNumber = majorVersion.compareTo(other.majorVersion)
         if (comparableNumber != 0) {
             return comparableNumber
@@ -36,17 +51,23 @@ internal data class SemVer(
     }
 
     override fun toString(): String {
-        return when {
+        val releaseNumbers = when {
             additionalVersion != null -> "$majorVersion.$minorVersion.$patchVersion.$additionalVersion"
             patchVersion != null -> "$majorVersion.$minorVersion.$patchVersion"
             else -> "$majorVersion.$minorVersion"
         }
+        return if (preRelease != null) "$releaseNumbers-$preRelease" else releaseNumbers
     }
 
     companion object {
         @Suppress("MagicNumber")
         fun fromString(version: String): SemVer? {
-            val versionParts = version.split(".")
+            val releaseAndPreRelease = version.split("-", limit = 2)
+            val preRelease = releaseAndPreRelease.getOrNull(1)
+            if (preRelease?.isEmpty() == true) {
+                return null
+            }
+            val versionParts = releaseAndPreRelease.first().split(".")
             if (versionParts.size < 2 || versionParts.size > 4) {
                 return null
             }
@@ -55,7 +76,8 @@ internal data class SemVer(
                     majorVersion = versionParts[0].toInt(),
                     minorVersion = versionParts[1].toInt(),
                     patchVersion = versionParts.getOrNull(2)?.toInt(),
-                    additionalVersion = versionParts.getOrNull(3)?.toInt()
+                    additionalVersion = versionParts.getOrNull(3)?.toInt(),
+                    preRelease = preRelease
                 )
             }.getOrNull()
         }
