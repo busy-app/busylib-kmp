@@ -21,27 +21,14 @@ internal data class SemVer(
     }
 
     private fun compareReleaseNumbers(other: SemVer): Int {
-        var comparableNumber = majorVersion.compareTo(other.majorVersion)
-        if (comparableNumber != 0) {
-            return comparableNumber
-        }
-        comparableNumber = minorVersion.compareTo(other.minorVersion)
-        if (other.patchVersion == null ||
-            patchVersion == null ||
-            comparableNumber != 0
-        ) {
-            return comparableNumber
-        }
-
-        comparableNumber = patchVersion.compareTo(other.patchVersion)
-        if (other.additionalVersion == null ||
-            additionalVersion == null ||
-            comparableNumber != 0
-        ) {
-            return comparableNumber
-        }
-
-        return additionalVersion.compareTo(other.additionalVersion)
+        return compareValuesBy(
+            this,
+            other,
+            SemVer::majorVersion,
+            SemVer::minorVersion,
+            { version -> version.patchVersion ?: 0 },
+            { version -> version.additionalVersion ?: 0 }
+        )
     }
 
     override fun toString(): String {
@@ -63,15 +50,21 @@ internal data class SemVer(
             if (versionParts.size < 2 || versionParts.size > 4) {
                 return null
             }
-            return runCatching {
-                SemVer(
-                    majorVersion = versionParts[0].toInt(),
-                    minorVersion = versionParts[1].toInt(),
-                    patchVersion = versionParts.getOrNull(2)?.toInt(),
-                    additionalVersion = versionParts.getOrNull(3)?.toInt(),
-                    isReleaseCandidate = isReleaseCandidate
-                )
-            }.getOrNull()
+            val numbers = versionParts.map { part -> parseNumber(part) ?: return null }
+            return SemVer(
+                majorVersion = numbers[0],
+                minorVersion = numbers[1],
+                patchVersion = numbers.getOrNull(2),
+                additionalVersion = numbers.getOrNull(3),
+                isReleaseCandidate = isReleaseCandidate
+            )
+        }
+
+        private fun parseNumber(part: String): Int? {
+            if (part.isEmpty() || !part.all { char -> char in '0'..'9' }) {
+                return null
+            }
+            return part.toIntOrNull()
         }
     }
 }
