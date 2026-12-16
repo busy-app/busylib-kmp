@@ -106,16 +106,14 @@ class LanUpdateVersionProvider(
 
                     FirmwareChannel.RELEASE_CANDIDATE,
                     FirmwareChannel.RELEASE -> {
-                        val bsbRawVersion = bsbVersion.version.replace("-rc", "")
-                        val bsbSemVer = SemVer.fromString(bsbRawVersion)
+                        val bsbSemVer = SemVer.fromString(bsbVersion.version)
                         if (bsbSemVer == null) {
-                            warn { "#get could not detect bsb SemVer: $bsbRawVersion" }
+                            warn { "#get could not detect bsb SemVer: ${bsbVersion.version}" }
                             return@map urlVersion
                         }
-                        val urlRawVersion = urlVersion.version.replace("-rc", "")
-                        val urlSemVer = SemVer.fromString(urlRawVersion)
+                        val urlSemVer = SemVer.fromString(urlVersion.version)
                         if (urlSemVer == null) {
-                            warn { "#get could not detect url SemVer: $urlRawVersion" }
+                            warn { "#get could not detect url SemVer: ${urlVersion.version}" }
                             return@map urlVersion
                         }
 
