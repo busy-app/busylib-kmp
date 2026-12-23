@@ -10,12 +10,14 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.utils.io.InternalAPI
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
-import net.flipper.bridge.connection.transport.combined.impl.connections.BleConnectionGate
-import net.flipper.bridge.connection.transport.combined.impl.connections.ConnectionSnapshot
+import net.flipper.bridge.connection.transport.combined.impl.connections.AutoReconnectConnection
 import net.flipper.bridge.connection.transport.combined.impl.connections.SharedConnectionPool
+import net.flipper.bridge.connection.transport.combined.impl.utils.hasType
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionType
 import net.flipper.bridge.connection.transport.common.api.serial.FHTTPDeviceApi
@@ -32,7 +34,8 @@ private val LOCAL_CONNECTION_TIMEOUT = 15.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class FCombinedHttpEngine(
     private val connectionPool: SharedConnectionPool,
-    private val bleConnectionGate: BleConnectionGate? = null
+    private val connections: StateFlow<List<AutoReconnectConnection>>,
+    private val localConnectionFlow: Flow<Boolean>
 ) : HttpClientEngineBase("bb-combined-http"), LogTagProvider {
     override val TAG = "FCombinedHttpEngine"
 
@@ -41,28 +44,10 @@ class FCombinedHttpEngine(
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val requestedCapabilities = data.attributes.getOrNull(RequestCapabilityKey)
-        val isLocalRequest = requestedCapabilities?.singleOrNull() == FHTTPTransportCapability.BB_LOCAL_CONNECTION
-        if (bleConnectionGate == null || !isLocalRequest) {
-            return executeOnDelegates(data, requestedCapabilities)
+        if (requestedCapabilities.orEmpty().contains(FHTTPTransportCapability.BB_LOCAL_CONNECTION)) {
+            awaitLocalConnection()
         }
-        return bleConnectionGate.withBleAllowed {
-            withTimeoutOrNull(LOCAL_CONNECTION_TIMEOUT) {
-                connectionPool.get().first { snapshots -> snapshots.any(::isLocalConnected) }
-            }
-            executeOnDelegates(data, requestedCapabilities)
-        }
-    }
 
-    private fun isLocalConnected(snapshot: ConnectionSnapshot): Boolean {
-        return snapshot.status is FInternalTransportConnectionStatus.Connected &&
-            snapshot.capabilities.orEmpty().contains(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
-    }
-
-    @InternalAPI
-    private suspend fun executeOnDelegates(
-        data: HttpRequestData,
-        requestedCapabilities: Set<FHTTPTransportCapability>?
-    ): HttpResponseData {
         val currentDelegates = connectionPool.get().first().map { snapshot ->
             if (snapshot.status !is FInternalTransportConnectionStatus.Connected) {
                 return@map null
@@ -74,38 +59,46 @@ class FCombinedHttpEngine(
             if (snapshot.capabilities == null) {
                 return@map null
             }
-            HttpDelegate(
-                deviceApi = deviceApi,
-                capabilities = snapshot.capabilities,
-                isBle = snapshot.status.connectionTypes.contains(FInternalTransportConnectionType.BLE)
-            )
+            deviceApi to snapshot.capabilities
         }.filterNotNull()
         check(currentDelegates.isNotEmpty()) { "No connected devices" }
 
         val filteredDelegates = if (requestedCapabilities.isNullOrEmpty()) {
             currentDelegates.toList()
         } else {
-            currentDelegates.filter { it.capabilities.containsAll(requestedCapabilities) }
+            currentDelegates.filter { it.second.containsAll(requestedCapabilities) }
                 .also {
                     if (it.isEmpty()) {
                         error("No delegate with capabilities $requestedCapabilities. Existed: $currentDelegates")
                     }
                 }
-        }
+        }.map { it.first }
 
         return executeWithRetry(data, filteredDelegates)
+    }
+
+    private suspend fun awaitLocalConnection() {
+        val hasBluetooth = connections.value.any { connection ->
+            connection.config.hasType(FInternalTransportConnectionType.BLE)
+        }
+        if (!hasBluetooth) return
+
+        val isConnected = withTimeoutOrNull(LOCAL_CONNECTION_TIMEOUT) {
+            localConnectionFlow.first { isLocalConnection -> isLocalConnection }
+        }
+        check(isConnected == true) { "No local connection in $LOCAL_CONNECTION_TIMEOUT" }
     }
 
     @InternalAPI
     private suspend fun executeWithRetry(
         data: HttpRequestData,
-        filteredDelegates: List<HttpDelegate>
+        filteredDelegates: List<FHTTPDeviceApi>
     ): HttpResponseData {
         var lastException: Throwable? = null
         for (delegate in filteredDelegates) {
             runSuspendCatching {
                 verbose { "Dispatch request ${data.url} to $delegate" }
-                executeOnDelegate(data, delegate)
+                delegate.getDeviceHttpEngine().execute(data)
             }.onSuccess {
                 return it
             }.onFailure {
@@ -116,26 +109,7 @@ class FCombinedHttpEngine(
         throw lastException ?: error("No delegates available")
     }
 
-    @InternalAPI
-    private suspend fun executeOnDelegate(
-        data: HttpRequestData,
-        delegate: HttpDelegate
-    ): HttpResponseData {
-        val httpEngine = delegate.deviceApi.getDeviceHttpEngine()
-        return if (bleConnectionGate != null && delegate.isBle) {
-            bleConnectionGate.withBleAllowed { httpEngine.execute(data) }
-        } else {
-            httpEngine.execute(data)
-        }
-    }
-
     // It should be as wide as possible
     override val supportedCapabilities: Set<HttpClientEngineCapability<*>>
         get() = DEFAULT_CAPABILITIES + WebSocketCapability + WebSocketExtensionsCapability
-
-    private data class HttpDelegate(
-        val deviceApi: FHTTPDeviceApi,
-        val capabilities: List<FHTTPTransportCapability>,
-        val isBle: Boolean
-    )
 }

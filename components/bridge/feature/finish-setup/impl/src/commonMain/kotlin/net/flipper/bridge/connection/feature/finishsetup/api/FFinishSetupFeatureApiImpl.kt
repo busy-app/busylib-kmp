@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import net.flipper.bridge.connection.feature.ble.api.FBleFeatureApi
 import net.flipper.bridge.connection.feature.ble.api.model.FBleStatus
@@ -69,6 +70,18 @@ class FFinishSetupFeatureApiImpl(
             ?.hasCapability(FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED)
             .orNullable()
             .map { isDownloadSupported -> isDownloadSupported == true }
+    }
+
+    private fun getBleStatusFlow(): Flow<FBleStatus?> {
+        val bleStatusFlow = fBleFeatureApi?.getBleStatus().orNullable()
+        val httpDeviceApi = fConnectedDeviceApi.tryCast<FHTTPDeviceApi>() ?: return bleStatusFlow
+        return setupFinishedBeforeKrate.cachedStateFlow.flatMapLatest { isSetupFinishedBefore ->
+            if (isSetupFinishedBefore) {
+                bleStatusFlow
+            } else {
+                combine(bleStatusFlow, httpDeviceApi.requestLocalConnection()) { bleStatus, _ -> bleStatus }
+            }
+        }
     }
 
     private fun createPairBleTask(bleStatus: FBleStatus): DeviceSetupTask {
@@ -147,7 +160,7 @@ class FFinishSetupFeatureApiImpl(
     }
 
     override val taskListResourceFlow: WrappedSharedFlow<FFinishSetupState> = combine(
-        flow = fBleFeatureApi?.getBleStatus().orNullable()
+        flow = getBleStatusFlow()
             .distinctUntilChanged(),
         flow2 = fLinkedInfoOnDemandFeatureApi.status
             .distinctUntilChanged(),

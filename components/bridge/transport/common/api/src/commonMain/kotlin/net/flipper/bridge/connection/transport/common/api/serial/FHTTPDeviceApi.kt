@@ -15,7 +15,7 @@ interface FHTTPDeviceApi {
      */
     fun getCapabilities(): Flow<List<FHTTPTransportCapability>> = flowOf(emptyList())
 
-    suspend fun <T> withLocalConnection(block: suspend () -> T): T = block()
+    fun requestLocalConnection(): Flow<Boolean> = hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
 }
 
 fun FHTTPDeviceApi.hasCapability(

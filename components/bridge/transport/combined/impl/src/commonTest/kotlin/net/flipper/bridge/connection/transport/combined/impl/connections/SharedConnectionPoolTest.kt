@@ -3,6 +3,7 @@ package net.flipper.bridge.connection.transport.combined.impl.connections
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,6 +35,7 @@ class SharedConnectionPoolTest {
             scope = backgroundScope,
             initialConfig = TestConfig("a"),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = StandardTestDispatcher(testScheduler)
         )
         connectionBuilder.connectCalledDeferred.await()

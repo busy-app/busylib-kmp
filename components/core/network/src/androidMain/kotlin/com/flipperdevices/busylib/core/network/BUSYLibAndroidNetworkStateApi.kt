@@ -1,10 +1,12 @@
 package com.flipperdevices.busylib.core.network
 
 import androidx.lifecycle.Lifecycle
-import com.flipperdevices.core.network.BUSYLibAppActivityApi
 import com.flipperdevices.core.network.BUSYLibNetworkStateApi
+import net.flipper.busylib.core.wrapper.WrappedStateFlow
 
-interface BUSYLibAndroidNetworkStateApi : BUSYLibNetworkStateApi, BUSYLibAppActivityApi {
+interface BUSYLibAndroidNetworkStateApi : BUSYLibNetworkStateApi {
+    val isInternetAvailableFlow: WrappedStateFlow<Boolean>
+
     /**
      * Registers a lifecycle to be tracked for determining network availability.
      * Network will only be considered available when any of the registered lifecycles

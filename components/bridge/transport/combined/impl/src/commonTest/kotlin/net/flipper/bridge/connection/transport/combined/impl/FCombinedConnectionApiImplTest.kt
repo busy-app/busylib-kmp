@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -17,9 +18,12 @@ import kotlinx.coroutines.test.runTest
 import net.flipper.bridge.connection.transport.combined.FCombinedConnectionConfig
 import net.flipper.bridge.connection.transport.combined.impl.connections.AutoReconnectConnection
 import net.flipper.bridge.connection.transport.combined.impl.connections.helpers.MockConnectionBuilder
+import net.flipper.bridge.connection.transport.combined.impl.connections.helpers.RoutingConnectionBuilder
 import net.flipper.bridge.connection.transport.combined.impl.connections.helpers.TestConfig
 import net.flipper.bridge.connection.transport.combined.impl.connections.helpers.TestConnectedDeviceApi
+import net.flipper.bridge.connection.transport.combined.impl.policy.PermanentBluetoothPolicy
 import net.flipper.bridge.connection.transport.common.api.FDeviceConnectionConfig
+import net.flipper.bridge.connection.transport.common.api.FInternalDisconnectedReason
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus.Connected
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus.Connecting
@@ -74,7 +78,7 @@ class FCombinedConnectionApiImplTest {
     }
 
     /**
-     * Creates a [FCombinedConnectionApiImpl] with pre-established [AutoReconnectConnection]s.
+     * Creates a [FCombinedConnectionApiImpl] for [config].
      *
      * Returns the SUT, the list of connection builders, and the status listener.
      */
@@ -89,22 +93,13 @@ class FCombinedConnectionApiImplTest {
             statusHistory.add(status)
         }
 
-        val dispatcher = StandardTestDispatcher(testDispatcher)
-        val connections = config.connectionConfigs.map {
-            AutoReconnectConnection(
-                scope = scope,
-                initialConfig = it,
-                connectionBuilder = globalConnectionBuilder,
-                dispatcher = dispatcher
-            )
-        }
-
         val sut = FCombinedConnectionApiImpl(
             currentConfig = config,
-            initialConnections = connections,
             listener = listener,
             connectionBuilder = globalConnectionBuilder,
-            scope = scope
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = scope,
+            dispatcher = StandardTestDispatcher(testDispatcher)
         )
         sut.startStatusCollection()
         return Triple(sut, globalConnectionBuilder, statusHistory)
@@ -192,23 +187,17 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = childConfig,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             val connectionsBefore = sut.connections.value
@@ -236,12 +225,16 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
                 connectionBuilder = builder,
-                dispatcher = testDispatcher
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
+            sut.startStatusCollection()
+            val conn = sut.connections.value[0]
             builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
@@ -255,16 +248,6 @@ class FCombinedConnectionApiImplTest {
                     connectionType = FInternalTransportConnectionType.MOCK
                 )
             )
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(conn),
-                listener = listener,
-                connectionBuilder = builder,
-                scope = backgroundScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             val config2 = createConfig("Device", configA2)
@@ -287,12 +270,16 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
                 connectionBuilder = builder,
-                dispatcher = testDispatcher
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
+            sut.startStatusCollection()
+            val conn = sut.connections.value[0]
             builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
@@ -306,16 +293,6 @@ class FCombinedConnectionApiImplTest {
                     connectionType = FInternalTransportConnectionType.MOCK
                 )
             )
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(conn),
-                listener = listener,
-                connectionBuilder = builder,
-                scope = backgroundScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             val config2 = createConfig("Device", configB)
@@ -346,30 +323,19 @@ class FCombinedConnectionApiImplTest {
             val builderB = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val connA = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builderA,
-                dispatcher = testDispatcher
-            )
-            val connB = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configB,
-                connectionBuilder = builderB,
-                dispatcher = testDispatcher
-            )
-            builderA.connectCalledDeferred.await()
-            builderB.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(connA, connB),
                 listener = listener,
-                connectionBuilder = builderA,
-                scope = backgroundScope
+                connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB)),
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val connA = sut.connections.value[0]
+            val connB = sut.connections.value[1]
+            builderA.connectCalledDeferred.await()
+            builderB.connectCalledDeferred.await()
             advanceUntilIdle()
 
             // Remove configB, keep only configA
@@ -393,23 +359,17 @@ class FCombinedConnectionApiImplTest {
             val statusHistory = mutableListOf<FInternalTransportConnectionStatus>()
             val listener = FTransportConnectionStatusListener { statusHistory.add(it) }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = sutScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = sutScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             // Replace all configs with a different one
@@ -440,23 +400,17 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val connA = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(connA),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val connA = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             // Add configB
@@ -476,10 +430,11 @@ class FCombinedConnectionApiImplTest {
 
         val sut = FCombinedConnectionApiImpl(
             currentConfig = createConfig("Device"),
-            initialConnections = emptyList(),
             listener = listener,
             connectionBuilder = builder,
-            scope = backgroundScope
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = backgroundScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
         advanceUntilIdle()
@@ -511,37 +466,21 @@ class FCombinedConnectionApiImplTest {
             val builderC = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val connA = AutoReconnectConnection(
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
+                connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB, configC to builderC)),
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
                 scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builderA,
-                dispatcher = testDispatcher
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
-            val connB = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configB,
-                connectionBuilder = builderB,
-                dispatcher = testDispatcher
-            )
-            val connC = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configC,
-                connectionBuilder = builderC,
-                dispatcher = testDispatcher
-            )
+            sut.startStatusCollection()
+            val connA = sut.connections.value[0]
+            val connB = sut.connections.value[1]
+            val connC = sut.connections.value[2]
             builderA.connectCalledDeferred.await()
             builderB.connectCalledDeferred.await()
             builderC.connectCalledDeferred.await()
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(connA, connB, connC),
-                listener = listener,
-                connectionBuilder = builderA,
-                scope = backgroundScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             // Reverse order
@@ -575,37 +514,21 @@ class FCombinedConnectionApiImplTest {
             val builderC = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val connA = AutoReconnectConnection(
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
+                connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB, configC to builderC)),
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
                 scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builderA,
-                dispatcher = testDispatcher
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
-            val connB = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configB,
-                connectionBuilder = builderB,
-                dispatcher = testDispatcher
-            )
-            val connC = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configC,
-                connectionBuilder = builderC,
-                dispatcher = testDispatcher
-            )
+            sut.startStatusCollection()
+            val connA = sut.connections.value[0]
+            val connB = sut.connections.value[1]
+            val connC = sut.connections.value[2]
             builderA.connectCalledDeferred.await()
             builderB.connectCalledDeferred.await()
             builderC.connectCalledDeferred.await()
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(connA, connB, connC),
-                listener = listener,
-                connectionBuilder = builderA,
-                scope = backgroundScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             // configA: kept, configB: removed, configC: kept, configD: added
@@ -636,23 +559,17 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val connA = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(connA),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val connA = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             val observedSizes = mutableListOf<Int>()
@@ -689,12 +606,16 @@ class FCombinedConnectionApiImplTest {
             val statusHistory = mutableListOf<FInternalTransportConnectionStatus>()
             val listener = FTransportConnectionStatusListener { statusHistory.add(it) }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
                 connectionBuilder = builder,
-                dispatcher = testDispatcher
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = sutScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
+            sut.startStatusCollection()
+            val conn = sut.connections.value[0]
             builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
@@ -707,16 +628,6 @@ class FCombinedConnectionApiImplTest {
                     connectionType = FInternalTransportConnectionType.MOCK
                 )
             )
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(conn),
-                listener = listener,
-                connectionBuilder = builder,
-                scope = sutScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             // Replace config — connected connection can be updated in place
@@ -749,23 +660,17 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             // Launch concurrent updates
@@ -801,10 +706,11 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
             advanceUntilIdle()
@@ -847,12 +753,16 @@ class FCombinedConnectionApiImplTest {
             }
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
+            val sut = FCombinedConnectionApiImpl(
+                currentConfig = config1,
+                listener = listener,
                 connectionBuilder = builder,
-                dispatcher = testDispatcher
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
+            sut.startStatusCollection()
+            val conn = sut.connections.value[0]
             builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
@@ -864,16 +774,6 @@ class FCombinedConnectionApiImplTest {
                     connectionType = FInternalTransportConnectionType.MOCK
                 )
             )
-            advanceUntilIdle()
-
-            val sut = FCombinedConnectionApiImpl(
-                currentConfig = config1,
-                initialConnections = listOf(conn),
-                listener = listener,
-                connectionBuilder = builder,
-                scope = backgroundScope
-            )
-            sut.startStatusCollection()
             advanceUntilIdle()
 
             // Update with different config - child rejects, so new connection should be created
@@ -894,23 +794,17 @@ class FCombinedConnectionApiImplTest {
             val builder = createConnectionBuilder()
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            builder.connectCalledDeferred.await()
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            builder.connectCalledDeferred.await()
             advanceUntilIdle()
 
             // Replace configs — disconnect will be called on old conn
@@ -940,12 +834,17 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = sutScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = sutScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            advanceUntilIdle()
+            builder.latestListener()?.onStatusUpdate(
+                FInternalTransportConnectionStatus.Disconnected(FInternalDisconnectedReason.REQUIRES_REPAIRING)
+            )
             advanceUntilIdle()
             statusHistory.clear()
 
@@ -973,12 +872,16 @@ class FCombinedConnectionApiImplTest {
         val statusHistory = mutableListOf<FInternalTransportConnectionStatus>()
         val listener = FTransportConnectionStatusListener { statusHistory.add(it) }
 
-        val conn = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configA,
+        val sut = FCombinedConnectionApiImpl(
+            currentConfig = config1,
+            listener = listener,
             connectionBuilder = builder,
-            dispatcher = testDispatcher
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = sutScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
+        sut.startStatusCollection()
+        val conn = sut.connections.value[0]
         builder.connectCalledDeferred.await()
         advanceUntilIdle()
 
@@ -991,16 +894,6 @@ class FCombinedConnectionApiImplTest {
                 connectionType = FInternalTransportConnectionType.MOCK
             )
         )
-        advanceUntilIdle()
-
-        val sut = FCombinedConnectionApiImpl(
-            currentConfig = config1,
-            initialConnections = listOf(conn),
-            listener = listener,
-            connectionBuilder = builder,
-            scope = sutScope
-        )
-        sut.startStatusCollection()
         advanceUntilIdle()
 
         // Verify we're connected
@@ -1041,30 +934,19 @@ class FCombinedConnectionApiImplTest {
         val builderB = createConnectionBuilder()
         val listener = FTransportConnectionStatusListener { }
 
-        val connA = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configA,
-            connectionBuilder = builderA,
-            dispatcher = testDispatcher
-        )
-        val connB = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configB,
-            connectionBuilder = builderB,
-            dispatcher = testDispatcher
-        )
-        builderA.connectCalledDeferred.await()
-        builderB.connectCalledDeferred.await()
-        advanceUntilIdle()
-
         val sut = FCombinedConnectionApiImpl(
             currentConfig = config,
-            initialConnections = listOf(connA, connB),
             listener = listener,
-            connectionBuilder = builderA,
-            scope = backgroundScope
+            connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB)),
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = backgroundScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
+        val connA = sut.connections.value[0]
+        val connB = sut.connections.value[1]
+        builderA.connectCalledDeferred.await()
+        builderB.connectCalledDeferred.await()
         advanceUntilIdle()
 
         sut.disconnect()
@@ -1090,10 +972,11 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
             advanceUntilIdle()
@@ -1121,10 +1004,11 @@ class FCombinedConnectionApiImplTest {
 
         val sut = FCombinedConnectionApiImpl(
             currentConfig = createConfig("MyDevice"),
-            initialConnections = emptyList(),
             listener = listener,
             connectionBuilder = builder,
-            scope = backgroundScope
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = backgroundScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
 
@@ -1138,10 +1022,11 @@ class FCombinedConnectionApiImplTest {
 
         val sut = FCombinedConnectionApiImpl(
             currentConfig = createConfig("OldName"),
-            initialConnections = emptyList(),
             listener = listener,
             connectionBuilder = builder,
-            scope = backgroundScope
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = backgroundScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
         advanceUntilIdle()
@@ -1164,10 +1049,11 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
             advanceUntilIdle()
@@ -1201,10 +1087,11 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = parentScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = parentScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
             advanceUntilIdle()
@@ -1234,10 +1121,11 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("OldDevice"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
             advanceUntilIdle()
@@ -1272,23 +1160,17 @@ class FCombinedConnectionApiImplTest {
             }
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            advanceTimeBy(100.milliseconds) // Start connecting but not yet finished
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            advanceTimeBy(100.milliseconds) // Start connecting but not yet finished
             advanceUntilIdle()
 
             // State should be Connecting (not Connected)
@@ -1328,6 +1210,7 @@ class FCombinedConnectionApiImplTest {
                 scope = backgroundScope,
                 initialConfig = configA,
                 connectionBuilder = builder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
             builder.connectCalledDeferred.await()
@@ -1367,6 +1250,7 @@ class FCombinedConnectionApiImplTest {
                 scope = backgroundScope,
                 initialConfig = configA,
                 connectionBuilder = builder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
             builder.connectCalledDeferred.await()
@@ -1407,6 +1291,7 @@ class FCombinedConnectionApiImplTest {
                 scope = backgroundScope,
                 initialConfig = configA,
                 connectionBuilder = builder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
             advanceTimeBy(100.milliseconds)
@@ -1436,23 +1321,17 @@ class FCombinedConnectionApiImplTest {
         val listener = FTransportConnectionStatusListener { statusHistory.add(it) }
 
         // Phase 1: Create with configA
-        val conn = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configA,
-            connectionBuilder = builder,
-            dispatcher = testDispatcher
-        )
-        builder.connectCalledDeferred.await()
-        advanceUntilIdle()
-
         val sut = FCombinedConnectionApiImpl(
             currentConfig = createConfig("Device", configA),
-            initialConnections = listOf(conn),
             listener = listener,
             connectionBuilder = builder,
-            scope = sutScope
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = sutScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
+        val conn = sut.connections.value[0]
+        builder.connectCalledDeferred.await()
         advanceUntilIdle()
 
         // Phase 2: Simulate connected
@@ -1502,31 +1381,20 @@ class FCombinedConnectionApiImplTest {
         val builderB = createConnectionBuilder()
         val listener = FTransportConnectionStatusListener { }
 
-        val connA = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configA,
-            connectionBuilder = builderA,
-            dispatcher = testDispatcher
-        )
-        val connB = AutoReconnectConnection(
-            scope = backgroundScope,
-            initialConfig = configB,
-            connectionBuilder = builderB,
-            dispatcher = testDispatcher
-        )
-        builderA.connectCalledDeferred.await()
-        builderB.connectCalledDeferred.await()
-        advanceUntilIdle()
-
         val config1 = createConfig("Device", configA, configB)
         val sut = FCombinedConnectionApiImpl(
             currentConfig = config1,
-            initialConnections = listOf(connA, connB),
             listener = listener,
-            connectionBuilder = builderA,
-            scope = backgroundScope
+            connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB)),
+            bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+            scope = backgroundScope,
+            dispatcher = StandardTestDispatcher(testScheduler)
         )
         sut.startStatusCollection()
+        val connA = sut.connections.value[0]
+        val connB = sut.connections.value[1]
+        builderA.connectCalledDeferred.await()
+        builderB.connectCalledDeferred.await()
         advanceUntilIdle()
 
         // Swap order
@@ -1553,23 +1421,17 @@ class FCombinedConnectionApiImplTest {
             }
             val listener = FTransportConnectionStatusListener { }
 
-            val conn = AutoReconnectConnection(
-                scope = backgroundScope,
-                initialConfig = configA,
-                connectionBuilder = builder,
-                dispatcher = testDispatcher
-            )
-            advanceTimeBy(100.milliseconds) // Not yet connected
-            advanceUntilIdle()
-
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
-                initialConnections = listOf(conn),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = backgroundScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = backgroundScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            val conn = sut.connections.value[0]
+            advanceTimeBy(100.milliseconds) // Not yet connected
             advanceUntilIdle()
 
             // Update: configA -> configA2 (different instance, child not connected)
@@ -1586,7 +1448,7 @@ class FCombinedConnectionApiImplTest {
         }
 
     @Test
-    fun GIVEN_no_connections_initially_WHEN_update_then_replace_THEN_transitions_correct() =
+    fun GIVEN_disconnected_connection_WHEN_update_then_replace_THEN_transitions_correct() =
         runTest {
             val testDispatcher = StandardTestDispatcher(testScheduler)
             val sutScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext.job) + testDispatcher)
@@ -1596,27 +1458,32 @@ class FCombinedConnectionApiImplTest {
 
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = createConfig("Device"),
-                initialConnections = emptyList(),
                 listener = listener,
                 connectionBuilder = builder,
-                scope = sutScope
+                bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
+                scope = sutScope,
+                dispatcher = StandardTestDispatcher(testScheduler)
             )
             sut.startStatusCollection()
+            advanceUntilIdle()
+            builder.latestListener()?.onStatusUpdate(
+                FInternalTransportConnectionStatus.Disconnected(FInternalDisconnectedReason.REQUIRES_REPAIRING)
+            )
             advanceUntilIdle()
 
             assertTrue(
                 statusHistory.any { it is FInternalTransportConnectionStatus.Disconnected },
-                "Should start as Disconnected with no connections"
+                "Should start as Disconnected"
             )
 
-            // Add a connection
+            // Replace the dead connection
             val configA = TestConfig("a")
             sut.tryUpdateConnectionConfig(createConfig("Device", configA))
             advanceUntilIdle()
 
             assertTrue(
                 statusHistory.any { it is Connecting },
-                "Should transition to Connecting when connection added"
+                "Should transition to Connecting when connection replaced"
             )
             val connAfterAdd = sut.connections.value[0]
 
