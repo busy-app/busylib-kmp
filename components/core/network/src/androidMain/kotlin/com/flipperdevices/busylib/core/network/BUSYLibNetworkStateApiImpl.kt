@@ -3,6 +3,7 @@ package com.flipperdevices.busylib.core.network
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -28,14 +29,16 @@ class BUSYLibNetworkStateApiImpl(
             )
         )
     )
-    private val isNetworkAvailableFlowInternal = MutableStateFlow(false)
+    private val isInternetAvailableMutableFlow = MutableStateFlow(false)
+
+    override val isInternetAvailableFlow = isInternetAvailableMutableFlow.wrap()
 
     override val isAppActiveFlow = lifecycleHolder.isAnyLifecycleOnStartFlow
         .stateIn(scope, SharingStarted.Eagerly, false)
         .wrap()
 
     override val isNetworkAvailableFlow = combine(
-        isNetworkAvailableFlowInternal,
+        isInternetAvailableMutableFlow,
         isAppActiveFlow
     ) { isNetworkAvailable, isAllLifecyclesOnStart ->
         info { "Is network available: $isNetworkAvailable, is all lifecycle on start: $isAllLifecyclesOnStart" }
@@ -49,20 +52,32 @@ class BUSYLibNetworkStateApiImpl(
         connectivityManager?.registerDefaultNetworkCallback(this)
     }
 
-    override fun onAvailable(network: Network) {
-        info { "Network available: $network" }
-        super.onAvailable(network)
-        isNetworkAvailableFlowInternal.value = true
+    override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+        super.onCapabilitiesChanged(network, networkCapabilities)
+        val isVpn = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        val hasUnderlyingNetwork = UNDERLYING_TRANSPORTS.any(networkCapabilities::hasTransport)
+        isInternetAvailableMutableFlow.value = !isVpn || hasUnderlyingNetwork
     }
 
     override fun onLost(network: Network) {
         info { "Network lost: $network" }
         super.onLost(network)
-        isNetworkAvailableFlowInternal.value = false
+        isInternetAvailableMutableFlow.value = false
     }
 
     override fun addLifecycle(lifecycle: Lifecycle, expectedState: Lifecycle.State) {
         info { "Add lifecycle $lifecycle with shouldBeState $expectedState" }
         lifecycleHolder.addLifecycle(lifecycle, expectedState)
+    }
+
+    companion object {
+        private val UNDERLYING_TRANSPORTS = listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_CELLULAR,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_BLUETOOTH,
+            NetworkCapabilities.TRANSPORT_USB,
+            NetworkCapabilities.TRANSPORT_SATELLITE
+        )
     }
 }

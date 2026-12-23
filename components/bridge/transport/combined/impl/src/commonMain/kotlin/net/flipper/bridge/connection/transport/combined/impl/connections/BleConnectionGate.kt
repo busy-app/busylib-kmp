@@ -57,13 +57,15 @@ class BleConnectionGate(
 
         return combine(
             appActivityApi.isAppActiveFlow,
+            appActivityApi.isInternetAvailableFlow,
             localRequestCountFlow,
             preferredConnections.map(AutoReconnectConnection::stateFlow).combine()
-        ) { isAppActive, localRequestCount, preferredStatuses ->
+        ) { isAppActive, isInternetAvailable, localRequestCount, preferredStatuses ->
             val isPreferredConnected = preferredStatuses.any { status ->
                 status is FInternalTransportConnectionStatus.Connected
             }
-            localRequestCount > 0 || (isAppActive && !isPreferredConnected)
+            val isCloudExpected = !isAppActive && isInternetAvailable
+            localRequestCount > 0 || (!isPreferredConnected && !isCloudExpected)
         }
     }
 }
