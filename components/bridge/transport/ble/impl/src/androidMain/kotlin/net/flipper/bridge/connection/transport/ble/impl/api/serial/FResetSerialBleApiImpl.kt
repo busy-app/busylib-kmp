@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
 import net.flipper.bridge.connection.transport.ble.impl.BleConstants.RESET_RECHECK_INTERVAL
 import net.flipper.bridge.connection.transport.ble.impl.serial.FResetSerialBleApi
-import net.flipper.bridge.connection.transport.ble.impl.toRequestCounter
+import net.flipper.bridge.connection.transport.ble.impl.serial.readRequestCounter
 import net.flipper.bridge.connection.transport.ble.impl.toUInt32ByteArray
+import net.flipper.core.busylib.ktx.common.runSuspendCatching
 import net.flipper.core.busylib.log.LogTagProvider
 import net.flipper.core.busylib.log.debug
 import net.flipper.core.busylib.log.error
@@ -29,7 +30,7 @@ class FResetSerialBleApiImpl(
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
     override suspend fun getRequestCounter(): Int {
-        val counter = characteristicSharedFlow.first().read().toRequestCounter()
+        val counter = readRequestCounter { characteristicSharedFlow.first().read() }
         debug { "Receive request counter $counter" }
         return counter
     }
@@ -39,7 +40,7 @@ class FResetSerialBleApiImpl(
         val characteristic = characteristicSharedFlow.first()
         characteristic.write(0.toUInt32ByteArray(), WriteType.WITH_RESPONSE)
         info { "Characteristic written, waiting for reset..." }
-        while (getRequestCounter() != 0) {
+        while (runSuspendCatching { getRequestCounter() }.getOrNull() != 0) {
             delay(RESET_RECHECK_INTERVAL)
         }
     }

@@ -111,7 +111,7 @@ class BLEDeviceConnectionApiImpl(
             error(e) { "Bluetooth request timed out" }
             releasePeripheralAndRethrow(device, FailedConnectToDeviceException())
         } catch (e: CancellationException) {
-            // Timeout in connect() or scope teardown aborted the setup mid-flight
+            // Scope teardown aborted the setup mid-flight
             releasePeripheralAndRethrow(device, e)
         } catch (e: FailedConnectToDeviceException) {
             releasePeripheralAndRethrow(device, e)

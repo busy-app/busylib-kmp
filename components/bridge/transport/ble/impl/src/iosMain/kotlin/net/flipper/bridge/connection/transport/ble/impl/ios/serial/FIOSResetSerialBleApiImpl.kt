@@ -5,8 +5,9 @@ import net.flipper.bridge.connection.transport.ble.api.FBleDeviceConnectionConfi
 import net.flipper.bridge.connection.transport.ble.impl.BleConstants.RESET_RECHECK_INTERVAL
 import net.flipper.bridge.connection.transport.ble.impl.ios.peripheral.FPeripheralApi
 import net.flipper.bridge.connection.transport.ble.impl.serial.FResetSerialBleApi
-import net.flipper.bridge.connection.transport.ble.impl.toRequestCounter
+import net.flipper.bridge.connection.transport.ble.impl.serial.readRequestCounter
 import net.flipper.bridge.connection.transport.ble.impl.toUInt32ByteArray
+import net.flipper.core.busylib.ktx.common.runSuspendCatching
 import net.flipper.core.busylib.log.LogTagProvider
 import net.flipper.core.busylib.log.debug
 import net.flipper.core.busylib.log.info
@@ -18,7 +19,7 @@ class FIOSResetSerialBleApiImpl(
     override val TAG = "FResetSerialBleApi"
 
     override suspend fun getRequestCounter(): Int {
-        val counter = fPeripheralApi.readValue(config.serialConfig.resetCharUuid).toRequestCounter()
+        val counter = readRequestCounter { fPeripheralApi.readValue(config.serialConfig.resetCharUuid) }
         debug { "Receive request counter $counter" }
         return counter
     }
@@ -29,7 +30,7 @@ class FIOSResetSerialBleApiImpl(
             data = 0.toUInt32ByteArray(),
         )
         info { "Reset command written, waiting for request counter to be zero" }
-        while (getRequestCounter() != 0) {
+        while (runSuspendCatching { getRequestCounter() }.getOrNull() != 0) {
             delay(RESET_RECHECK_INTERVAL)
         }
         info { "Reset success" }
