@@ -1,6 +1,7 @@
 package net.flipper.busylib.di
 
 import android.content.Context
+import com.flipperdevices.core.network.BUSYLibAppActivityApi
 import com.flipperdevices.core.network.BUSYLibNetworkStateApi
 import com.russhwolf.settings.ObservableSettings
 import com.russhwolf.settings.Settings
@@ -27,6 +28,7 @@ internal interface BUSYLibGraphAndroid {
             @Provides context: Context,
             @Provides hostApi: BUSYLibHostApi,
             @Provides networkStateApi: BUSYLibNetworkStateApi,
+            @Provides appActivityApi: BUSYLibAppActivityApi?,
             @Provides settings: Settings
         ): BUSYLibGraphAndroid
     }

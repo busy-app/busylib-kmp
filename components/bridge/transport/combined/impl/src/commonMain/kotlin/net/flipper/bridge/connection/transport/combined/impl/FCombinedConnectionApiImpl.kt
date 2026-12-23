@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -15,6 +16,7 @@ import net.flipper.bridge.connection.connectionbuilder.api.FDeviceConfigToConnec
 import net.flipper.bridge.connection.transport.combined.FCombinedConnectionApi
 import net.flipper.bridge.connection.transport.combined.FCombinedConnectionConfig
 import net.flipper.bridge.connection.transport.combined.impl.connections.AutoReconnectConnection
+import net.flipper.bridge.connection.transport.combined.impl.connections.BleConnectionGate
 import net.flipper.bridge.connection.transport.combined.impl.connections.ConnectionSnapshot
 import net.flipper.bridge.connection.transport.combined.impl.connections.SharedConnectionPool
 import net.flipper.bridge.connection.transport.combined.impl.metakey.CombinedMetaInfoApiImpl
@@ -40,7 +42,8 @@ class FCombinedConnectionApiImpl(
     initialConnections: List<AutoReconnectConnection>,
     private val listener: FTransportConnectionStatusListener,
     private val connectionBuilder: FDeviceConfigToConnection,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val bleConnectionGate: BleConnectionGate? = null
 ) : FCombinedConnectionApi, LogTagProvider, FStatusStreamingApi {
     override val TAG = "FCombinedConnectionApi"
 
@@ -54,7 +57,7 @@ class FCombinedConnectionApiImpl(
 
     private val updateMutex = Mutex()
 
-    private val httpEngine = FCombinedHttpEngine(connectionPool)
+    private val httpEngine = FCombinedHttpEngine(connectionPool, bleConnectionGate)
     private val metaInfoApi = CombinedMetaInfoApiImpl(connectionPool)
     private val streamingApi = FCombinedStreamingApiImpl(connectionPool)
 
@@ -64,11 +67,19 @@ class FCombinedConnectionApiImpl(
             .distinct()
     }
 
+    init {
+        bleConnectionGate?.setConnections(initialConnections)
+    }
+
     override val deviceName: String
         get() = currentConfig.name
 
     override fun getCapabilities(): Flow<List<FHTTPTransportCapability>> {
         return _capabilities
+    }
+
+    override suspend fun <T> withLocalConnection(block: suspend () -> T): T {
+        return if (bleConnectionGate == null) block() else bleConnectionGate.withBleAllowed(block)
     }
 
     private fun getCurrentConnectionSnapshotFlow(): Flow<ConnectionSnapshot?> {
@@ -135,10 +146,16 @@ class FCombinedConnectionApiImpl(
                     oldConnections = connections.value,
                     config = config,
                     factory = { connectionConfig ->
-                        AutoReconnectConnection(scope, connectionConfig, connectionBuilder)
+                        AutoReconnectConnection(
+                            scope = scope,
+                            initialConfig = connectionConfig,
+                            connectionBuilder = connectionBuilder,
+                            isAllowedFlow = bleConnectionGate?.getIsAllowedFlow(connectionConfig) ?: flowOf(true)
+                        )
                     }
                 )
                 connections.value = newConnections
+                bleConnectionGate?.setConnections(newConnections)
                 currentConfig = config
             }
         }

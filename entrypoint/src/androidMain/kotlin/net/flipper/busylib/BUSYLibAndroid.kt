@@ -1,6 +1,7 @@
 package net.flipper.busylib
 
 import android.content.Context
+import com.flipperdevices.core.network.BUSYLibAppActivityApi
 import com.flipperdevices.core.network.BUSYLibNetworkStateApi
 import com.flipperdevices.core.network.BUSYLibNetworkStateApiNoop
 import com.russhwolf.settings.ObservableSettings
@@ -61,7 +62,8 @@ class BUSYLibAndroid(
             // Android-specific factory
             context: Context,
             hostApi: BUSYLibHostApi = BUSYLibHostApiStub("cloud.busy.app"),
-            networkStateApi: BUSYLibNetworkStateApi = BUSYLibNetworkStateApiNoop()
+            networkStateApi: BUSYLibNetworkStateApi = BUSYLibNetworkStateApiNoop(),
+            appActivityApi: BUSYLibAppActivityApi? = null
         ): BUSYLibAndroid {
             val graph = createGraphFactory<BUSYLibGraphAndroid.Factory>().create(
                 scope,
@@ -70,6 +72,7 @@ class BUSYLibAndroid(
                 context,
                 hostApi,
                 networkStateApi,
+                appActivityApi,
                 SharedPreferencesSettings.Factory(context).create("busylib_settings")
             )
             return graph.busyLib

@@ -1,9 +1,10 @@
 package com.flipperdevices.busylib.core.network
 
 import androidx.lifecycle.Lifecycle
+import com.flipperdevices.core.network.BUSYLibAppActivityApi
 import com.flipperdevices.core.network.BUSYLibNetworkStateApi
 
-interface BUSYLibAndroidNetworkStateApi : BUSYLibNetworkStateApi {
+interface BUSYLibAndroidNetworkStateApi : BUSYLibNetworkStateApi, BUSYLibAppActivityApi {
     /**
      * Registers a lifecycle to be tracked for determining network availability.
      * Network will only be considered available when any of the registered lifecycles

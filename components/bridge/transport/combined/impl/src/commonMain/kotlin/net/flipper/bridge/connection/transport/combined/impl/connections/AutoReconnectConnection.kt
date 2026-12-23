@@ -5,16 +5,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import net.flipper.bridge.connection.connectionbuilder.api.FDeviceConfigToConnection
 import net.flipper.bridge.connection.transport.common.api.FDeviceConnectionConfig
+import net.flipper.bridge.connection.transport.common.api.FInternalDisconnectedReason
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus
 import net.flipper.core.busylib.ktx.common.FlipperDispatchers
 import net.flipper.core.busylib.ktx.common.getExponentialDelay
@@ -26,7 +32,8 @@ class AutoReconnectConnection(
     scope: CoroutineScope,
     initialConfig: FDeviceConnectionConfig<*>,
     private val connectionBuilder: FDeviceConfigToConnection,
-    private val dispatcher: CoroutineDispatcher = FlipperDispatchers.default
+    private val dispatcher: CoroutineDispatcher = FlipperDispatchers.default,
+    private val isAllowedFlow: Flow<Boolean> = flowOf(true)
 ) : LogTagProvider {
     override val TAG = "AutoReconnectConnection"
 
@@ -40,6 +47,10 @@ class AutoReconnectConnection(
         connectionTypes = config.getTransportTypes()
     )
 
+    private val notAllowedStatus = FInternalTransportConnectionStatus.Disconnected(
+        reason = FInternalDisconnectedReason.OTHER
+    )
+
     val stateFlow: StateFlow<FInternalTransportConnectionStatus>
         field = MutableStateFlow<FInternalTransportConnectionStatus>(initialStatus)
 
@@ -47,6 +58,13 @@ class AutoReconnectConnection(
         connectionJob = scope.launch {
             var retryCount = 0
             while (isActive) {
+                if (!isAllowedFlow.first()) {
+                    info { "Connection $config is not allowed now, wait" }
+                    stateFlow.emit(notAllowedStatus)
+                    isAllowedFlow.first { isAllowed -> isAllowed }
+                    stateFlow.emit(initialStatus)
+                    retryCount = 0
+                }
                 // Mutex prevents creating a new WrappedConnectionInternal
                 // while tryUpdateConnectionConfig is in progress
                 val connection = withLockResult(updateMutex) {
@@ -62,16 +80,20 @@ class AutoReconnectConnection(
                 }
                 info { "Created connection $connection" }
 
-                val disconnectedStatus = connection.stateFlow
-                    .onEach { connectionStatus ->
-                        info { "Got connection status $connectionStatus" }
-                        stateFlow.emit(connectionStatus.toNotDisconnectedStatus())
-                        if (connectionStatus is FInternalTransportConnectionStatus.Connected) {
-                            retryCount = 0
+                val disconnectedStatus = merge(
+                    connection.stateFlow
+                        .onEach { connectionStatus ->
+                            info { "Got connection status $connectionStatus" }
+                            stateFlow.emit(connectionStatus.toNotDisconnectedStatus())
+                            if (connectionStatus is FInternalTransportConnectionStatus.Connected) {
+                                retryCount = 0
+                            }
                         }
-                    }
-                    .filterIsInstance<FInternalTransportConnectionStatus.Disconnected>()
-                    .first()
+                        .filterIsInstance<FInternalTransportConnectionStatus.Disconnected>(),
+                    isAllowedFlow
+                        .filterNot { isAllowed -> isAllowed }
+                        .map { notAllowedStatus }
+                ).first()
                 info { "Got disconnected event ${disconnectedStatus.reason}" }
                 connection.disconnect()
 
@@ -79,8 +101,10 @@ class AutoReconnectConnection(
                     return@launch
                 }
 
-                delay(getExponentialDelay(retryCount))
-                retryCount++
+                if (isAllowedFlow.first()) {
+                    delay(getExponentialDelay(retryCount))
+                    retryCount++
+                }
             }
         }
     }

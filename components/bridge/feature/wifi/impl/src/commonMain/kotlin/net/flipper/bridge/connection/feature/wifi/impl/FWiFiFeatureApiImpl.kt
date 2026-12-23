@@ -8,6 +8,8 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import net.flipper.bridge.connection.feature.common.api.FDeviceFeature
@@ -141,9 +143,15 @@ class FWiFiFeatureApiImpl(
     }
 
     override val isWifiEditingAllowed = fHTTPDeviceApi
-        ?.hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
+        ?.let(::getHasLocalConnectionFlow)
         .orElse { false }
         .wrap()
+
+    private fun getHasLocalConnectionFlow(httpDeviceApi: FHTTPDeviceApi): Flow<Boolean> = flow {
+        httpDeviceApi.withLocalConnection {
+            emitAll(httpDeviceApi.hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION))
+        }
+    }
 
     @Inject
     @ContributesIntoMap(BusyLibGraph::class, binding<FDeviceFeatureApi.Factory>())
