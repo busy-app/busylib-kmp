@@ -8,6 +8,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterIsInstance
@@ -107,6 +108,9 @@ class BLEDeviceConnectionApiImpl(
             withTimeoutOrNull(CONNECT_TIME) {
                 buildBleApi(scope, config, listener, device)
             } ?: throw FailedConnectToDeviceException()
+        } catch (e: TimeoutCancellationException) {
+            error(e) { "Bluetooth request timed out" }
+            releasePeripheralAndRethrow(device, FailedConnectToDeviceException())
         } catch (e: CancellationException) {
             // Timeout in connect() or scope teardown aborted the setup mid-flight
             releasePeripheralAndRethrow(device, e)
