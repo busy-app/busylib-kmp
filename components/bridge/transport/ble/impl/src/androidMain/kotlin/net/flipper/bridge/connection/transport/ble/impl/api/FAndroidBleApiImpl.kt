@@ -77,10 +77,7 @@ class FAndroidBleApiImpl(
                         )
                     }
 
-                    ConnectionState.Connecting -> FInternalTransportConnectionStatus.Connecting(
-                        FInternalTransportConnectionType.BLE
-                    )
-
+                    ConnectionState.Connecting,
                     is ConnectionState.Disconnected -> FInternalTransportConnectionStatus.Disconnected(
                         FInternalDisconnectedReason.OTHER
                     )

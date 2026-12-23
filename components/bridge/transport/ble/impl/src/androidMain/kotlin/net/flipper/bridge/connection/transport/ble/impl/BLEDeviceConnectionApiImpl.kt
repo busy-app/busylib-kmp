@@ -42,10 +42,13 @@ import no.nordicsemi.kotlin.ble.client.RemoteService
 import no.nordicsemi.kotlin.ble.client.RemoteServices
 import no.nordicsemi.kotlin.ble.client.android.CentralManager
 import no.nordicsemi.kotlin.ble.client.android.Peripheral
+import no.nordicsemi.kotlin.ble.client.exception.ConnectionFailedException
+import no.nordicsemi.kotlin.ble.core.Manager
 import no.nordicsemi.kotlin.ble.core.Phy
 import no.nordicsemi.kotlin.ble.core.exception.BluetoothException
 import no.nordicsemi.kotlin.ble.core.exception.GattException
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 @Inject
 @ContributesBinding(BusyLibGraph::class, binding<BleDeviceConnectionApi>())
@@ -61,9 +64,7 @@ class BLEDeviceConnectionApiImpl(
         config: FBleDeviceConnectionConfig,
         listener: FTransportConnectionStatusListener
     ): Result<FBleApi> = runSuspendCatching {
-        withTimeoutOrNull(CONNECT_TIME) {
-            connectUnsafe(scope, config, listener)
-        } ?: throw FailedConnectToDeviceException()
+        connectUnsafe(scope, config, listener)
     }
 
     /**
@@ -95,20 +96,17 @@ class BLEDeviceConnectionApiImpl(
             throw BLEConnectionPermissionException()
         }
         listener.onStatusUpdate(FInternalTransportConnectionStatus.Connecting(config.getTransportTypes()))
-        info { "Finding device with ${CONNECT_TIME.inWholeMilliseconds} timeout..." }
+        centralManager.state.first { state -> state == Manager.State.POWERED_ON }
+        info { "Finding device..." }
         val device = centralManager.getPeripheralById(config.macAddress)
             ?: throw NoFoundDeviceException()
         info { "Device found (${device.address}/$device), try to connect..." }
-        centralManager.connect(
-            device,
-            CentralManager.ConnectionOptions.Direct(
-                timeout = CONNECT_TIME,
-                automaticallyRequestHighestValueLength = false
-            )
-        )
-        info { "Device connected!" }
         return try {
-            buildBleApi(scope, config, listener, device)
+            connectPeripheral(device)
+            info { "Device connected!" }
+            withTimeoutOrNull(CONNECT_TIME) {
+                buildBleApi(scope, config, listener, device)
+            } ?: throw FailedConnectToDeviceException()
         } catch (e: CancellationException) {
             // Timeout in connect() or scope teardown aborted the setup mid-flight
             releasePeripheralAndRethrow(device, e)
@@ -129,6 +127,35 @@ class BLEDeviceConnectionApiImpl(
             error(t) { "Failed to determine exception type" }
             throw t
         }
+    }
+
+    private suspend fun connectPeripheral(device: Peripheral) {
+        if (tryConnectDirectly(device)) return
+        if (!device.hasBondInformation) throw FailedConnectToDeviceException()
+
+        info { "Device is not around, wait for it with auto connect" }
+        centralManager.connect(
+            device,
+            CentralManager.ConnectionOptions.AutoConnect(automaticallyRequestHighestValueLength = false)
+        )
+    }
+
+    private suspend fun tryConnectDirectly(device: Peripheral): Boolean {
+        return withTimeoutOrNull(CONNECT_TIME) {
+            try {
+                centralManager.connect(
+                    device,
+                    CentralManager.ConnectionOptions.Direct(
+                        timeout = Duration.INFINITE,
+                        automaticallyRequestHighestValueLength = false
+                    )
+                )
+                true
+            } catch (e: ConnectionFailedException) {
+                error(e) { "Failed to connect directly" }
+                false
+            }
+        } ?: false
     }
 
     private suspend fun buildBleApi(
