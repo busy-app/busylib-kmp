@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,48 +22,29 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FIOSResetSerialBleApiImplTest {
     @Test
-    fun GIVEN_polled_reset_characteristic_WHEN_payload_is_little_endian_uint32_THEN_stateflow_emits_counter() =
+    fun GIVEN_reset_characteristic_WHEN_payload_is_little_endian_uint32_THEN_counter_is_returned() =
         runTest {
             val peripheral = FakePeripheralApi()
             val config = createConfig(macAddress = peripheral.identifier.UUIDString)
             peripheral.enqueueReadValue(byteArrayOf(0x3, 0x0, 0x0, 0x0))
 
             val sut = FIOSResetSerialBleApiImpl(
-                scope = backgroundScope,
                 fPeripheralApi = peripheral,
                 config = config,
             )
 
-            assertEquals(3, sut.getRequestCounterFlow().first { it == 3 })
+            assertEquals(3, sut.getRequestCounter())
             assertEquals(listOf(config.serialConfig.resetCharUuid), peripheral.readRequests)
         }
 
     @Test
-    fun GIVEN_multiple_calls_to_getRequestCounterStateFlow_WHEN_called_THEN_same_stable_flow_is_returned() =
-        runTest {
-            val peripheral = FakePeripheralApi()
-            val config = createConfig(macAddress = peripheral.identifier.UUIDString)
-            val sut = FIOSResetSerialBleApiImpl(
-                scope = backgroundScope,
-                fPeripheralApi = peripheral,
-                config = config,
-            )
-
-            val firstFlow = sut.getRequestCounterFlow()
-            val secondFlow = sut.getRequestCounterFlow()
-
-            assertSame(firstFlow, secondFlow)
-        }
-
-    @Test
-    fun GIVEN_reset_called_WHEN_write_succeeds_and_polled_value_becomes_zero_THEN_reset_completes() =
+    fun GIVEN_reset_called_WHEN_write_succeeds_and_rechecked_value_becomes_zero_THEN_reset_completes() =
         runTest {
             val peripheral = FakePeripheralApi()
             val config = createConfig(macAddress = peripheral.identifier.UUIDString)
@@ -73,12 +53,11 @@ class FIOSResetSerialBleApiImplTest {
             peripheral.enqueueReadValue(byteArrayOf(0x0, 0x0, 0x0, 0x0))
 
             val sut = FIOSResetSerialBleApiImpl(
-                scope = backgroundScope,
                 fPeripheralApi = peripheral,
                 config = config,
             )
 
-            assertEquals(3, sut.getRequestCounterFlow().first { it == 3 })
+            assertEquals(3, sut.getRequestCounter())
 
             val resetJob = async { sut.reset() }
             runCurrent()
@@ -100,7 +79,6 @@ class FIOSResetSerialBleApiImplTest {
             )
             val config = createConfig(macAddress = peripheral.identifier.UUIDString)
             val sut = FIOSResetSerialBleApiImpl(
-                scope = backgroundScope,
                 fPeripheralApi = peripheral,
                 config = config,
             )

@@ -6,20 +6,18 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeoutOrNull
-import net.flipper.bridge.connection.transport.ble.impl.BleConstants.POLLING_RESET_INTERVAL
+import net.flipper.bridge.connection.transport.ble.impl.BleConstants.RESET_RECHECK_INTERVAL
 import net.flipper.bridge.connection.transport.ble.impl.api.serial.FResetSerialBleApiImpl
 import no.nordicsemi.kotlin.ble.client.RemoteCharacteristic
 import no.nordicsemi.kotlin.ble.core.WriteType
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,23 +34,7 @@ class FResetSerialBleApiImplTest {
     }
 
     @Test
-    fun GIVEN_reset_characteristic_available_WHEN_sut_created_THEN_polling_starts_eagerly_before_any_subscriber() =
-        runTest {
-            val characteristic = createMockCharacteristic(byteArrayOf(0x05, 0x00, 0x00, 0x00))
-            val characteristicFlow = MutableStateFlow<RemoteCharacteristic?>(characteristic)
-
-            FResetSerialBleApiImpl(
-                scope = backgroundScope,
-                resetCharacteristicFlow = characteristicFlow,
-            )
-
-            runCurrent()
-
-            coVerify(atLeast = 1) { characteristic.read() }
-        }
-
-    @Test
-    fun GIVEN_reset_characteristic_available_WHEN_sut_created_THEN_stateflow_is_populated_eagerly() =
+    fun GIVEN_reset_characteristic_available_WHEN_counter_requested_THEN_characteristic_is_read_once() =
         runTest {
             val characteristic = createMockCharacteristic(byteArrayOf(0x03, 0x00, 0x00, 0x00))
             val characteristicFlow = MutableStateFlow<RemoteCharacteristic?>(characteristic)
@@ -63,12 +45,14 @@ class FResetSerialBleApiImplTest {
             )
 
             runCurrent()
+            coVerify(exactly = 0) { characteristic.read() }
 
-            assertEquals(3, sut.getRequestCounterFlow().first())
+            assertEquals(3, sut.getRequestCounter())
+            coVerify(exactly = 1) { characteristic.read() }
         }
 
     @Test
-    fun GIVEN_multiple_reset_counter_values_WHEN_polling_interval_passes_THEN_stateflow_updates_on_each_tick() =
+    fun GIVEN_multiple_reset_counter_values_WHEN_counter_requested_THEN_each_request_reads_new_value() =
         runTest {
             val characteristic = createMockCharacteristic(
                 byteArrayOf(0x01, 0x00, 0x00, 0x00),
@@ -82,20 +66,13 @@ class FResetSerialBleApiImplTest {
                 resetCharacteristicFlow = characteristicFlow,
             )
 
-            runCurrent()
-            assertEquals(1, sut.getRequestCounterFlow().first())
-
-            advanceTimeBy(POLLING_RESET_INTERVAL)
-            runCurrent()
-            assertEquals(2, sut.getRequestCounterFlow().first())
-
-            advanceTimeBy(POLLING_RESET_INTERVAL)
-            runCurrent()
-            assertEquals(3, sut.getRequestCounterFlow().first())
+            assertEquals(1, sut.getRequestCounter())
+            assertEquals(2, sut.getRequestCounter())
+            assertEquals(3, sut.getRequestCounter())
         }
 
     @Test
-    fun GIVEN_characteristic_flow_initially_empty_WHEN_characteristic_is_emitted_THEN_polling_starts_immediately() =
+    fun GIVEN_characteristic_flow_initially_empty_WHEN_characteristic_is_emitted_THEN_counter_is_read() =
         runTest {
             val characteristicFlow = MutableStateFlow<RemoteCharacteristic?>(null)
 
@@ -105,19 +82,19 @@ class FResetSerialBleApiImplTest {
             )
 
             runCurrent()
-            // No characteristic yet — shared flow has no replay value
-            val initial = withTimeoutOrNull(0) { sut.getRequestCounterFlow().first() }
-            assertNull(initial)
+            val counter = async { sut.getRequestCounter() }
+            runCurrent()
+            assertFalse(counter.isCompleted)
 
             val characteristic = createMockCharacteristic(byteArrayOf(0x07, 0x00, 0x00, 0x00))
             characteristicFlow.value = characteristic
             runCurrent()
 
-            assertEquals(7, sut.getRequestCounterFlow().first())
+            assertEquals(7, counter.await())
         }
 
     @Test
-    fun GIVEN_non_zero_counter_WHEN_reset_called_THEN_recheck_is_forced_without_waiting_for_polling_interval() =
+    fun GIVEN_non_zero_counter_WHEN_reset_called_THEN_counter_is_rechecked_without_waiting_for_recheck_interval() =
         runTest {
             val characteristic = createMockCharacteristic(
                 byteArrayOf(0x05, 0x00, 0x00, 0x00),
@@ -130,35 +107,17 @@ class FResetSerialBleApiImplTest {
                 resetCharacteristicFlow = characteristicFlow,
             )
 
-            runCurrent()
-            assertEquals(5, sut.getRequestCounterFlow().first())
+            assertEquals(5, sut.getRequestCounter())
 
             val startTime = currentTime
             sut.reset()
             val elapsed = currentTime - startTime
 
             assertTrue(
-                elapsed < POLLING_RESET_INTERVAL.inWholeMilliseconds,
-                "reset() should complete before polling interval elapses, but took ${elapsed}ms",
+                elapsed < RESET_RECHECK_INTERVAL.inWholeMilliseconds,
+                "reset() should complete before the recheck interval elapses, but took ${elapsed}ms",
             )
             coVerify { characteristic.write(byteArrayOf(0, 0, 0, 0), WriteType.WITH_RESPONSE) }
             coVerify(atLeast = 2) { characteristic.read() }
-        }
-
-    @Test
-    fun GIVEN_characteristic_flow_initially_empty_WHEN_sut_created_THEN_no_values_emitted() =
-        runTest {
-            val characteristicFlow = MutableStateFlow<RemoteCharacteristic?>(null)
-
-            val sut = FResetSerialBleApiImpl(
-                scope = backgroundScope,
-                resetCharacteristicFlow = characteristicFlow,
-            )
-
-            runCurrent()
-
-            // No characteristic is available, so the counter flow has no value yet
-            val value = withTimeoutOrNull(0) { sut.getRequestCounterFlow().first() }
-            assertNull(value)
         }
 }
