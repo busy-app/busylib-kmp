@@ -10,6 +10,7 @@ import net.flipper.bridge.connection.transport.ble.api.GATTCharacteristicAddress
 import net.flipper.bridge.connection.transport.common.api.meta.TransportMetaInfoKey
 import net.flipper.core.busylib.ktx.common.toByteArray
 import net.flipper.core.busylib.ktx.common.toNSData
+import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
 import platform.CoreBluetooth.CBCentralManager
 import platform.CoreBluetooth.CBCharacteristic
 import platform.CoreBluetooth.CBMutableCharacteristic
@@ -35,6 +36,8 @@ internal const val META_SERVICE_SHORT_UUID = "180A"
 internal const val DEVICE_NAME_SHORT_UUID = "2A00"
 internal const val BATTERY_LEVEL_SHORT_UUID = "2A19"
 internal const val MANUFACTURER_SHORT_UUID = "2A29"
+
+internal val PAIRING_MODE_MANUFACTURER_DATA = byteArrayOf(0x29, 0x0E)
 
 private const val SERIAL_SERVICE_FULL_UUID = "0000308a-0000-1000-8000-00805f9b34fb"
 private const val SERIAL_RX_FULL_UUID = "0000308b-0000-1000-8000-00805f9b34fb"
@@ -186,12 +189,19 @@ internal class RecordingCentralManager : CBCentralManager(delegate = null, queue
         centralDelegate.centralManager(this, didFailToConnectPeripheral = peripheral, error = error)
     }
 
-    fun emitDidDiscover(peripheral: CBPeripheral, rssi: Int = -42) {
+    fun emitDidDiscover(
+        peripheral: CBPeripheral,
+        rssi: Int = -42,
+        manufacturerData: ByteArray? = PAIRING_MODE_MANUFACTURER_DATA,
+    ) {
         val centralDelegate = checkNotNull(delegate)
+        val advertisementData: Map<Any?, Any?> = manufacturerData
+            ?.let { mapOf<Any?, Any?>(CBAdvertisementDataManufacturerDataKey to it.toNSData()) }
+            .orEmpty()
         centralDelegate.centralManager(
             this,
             didDiscoverPeripheral = peripheral,
-            advertisementData = emptyMap<Any?, Any?>(),
+            advertisementData = advertisementData,
             RSSI = NSNumber(integer = rssi.toLong()),
         )
     }

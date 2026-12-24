@@ -29,4 +29,16 @@ kotlin {
         implementation(libs.kotlin.coroutines)
         implementation(libs.ktor.client.core)
     }
+
+    sourceSets.jvmMain.dependencies {
+        implementation(projects.components.watchers.api)
+
+        implementation(libs.jna.core)
+        implementation(libs.jna.platform)
+    }
+
+    sourceSets.commonTest.dependencies {
+        implementation(libs.kotlin.test)
+        implementation(libs.kotlin.coroutines.test)
+    }
 }

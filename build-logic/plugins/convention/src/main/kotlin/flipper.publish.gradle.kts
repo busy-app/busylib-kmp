@@ -54,8 +54,14 @@ mavenPublishing {
     publishToMavenCentral(automaticRelease = false)
 }
 
+/**
+ * Internal Maven repository: the `maven-artifacts-mobile` Cloudflare R2 bucket.
+ * Gradle talks to it over its S3 transport; the R2 endpoint is set by
+ * `systemProp.org.gradle.s3.endpoint` in `gradle.properties`.
+ * Consumers download from the public URL `https://pub-46b05c2af8cf48c4845091be3e5527a8.r2.dev`.
+ */
 @Suppress("VariableNaming")
-private val FLIPPER_MAVEN_URL = "https://reposilite.flipp.dev"
+private val FLIPPER_MAVEN_URL = "s3://maven-artifacts-mobile"
 
 publishing {
     repositories {
@@ -67,10 +73,8 @@ publishing {
             } else {
                 uri("${FLIPPER_MAVEN_URL}/releases")
             }
-            credentials(PasswordCredentials::class)
-            authentication {
-                create<BasicAuthentication>("basic")
-            }
+            // Reads the flipperMavenAccessKey / flipperMavenSecretKey Gradle properties
+            credentials(AwsCredentials::class)
         }
     }
 }

@@ -35,6 +35,7 @@ import net.flipper.bridge.connection.feature.info.api.FDeviceInfoFeatureApi
 import net.flipper.bridge.connection.feature.provider.api.FFeatureProvider
 import net.flipper.bridge.connection.feature.provider.api.FFeatureStatus
 import net.flipper.bridge.connection.feature.provider.api.get
+import net.flipper.bridge.connection.feature.provider.api.getSync
 import net.flipper.bridge.connection.feature.rpc.api.exposed.FRpcFeatureApi
 import net.flipper.bridge.connection.feature.rpc.api.exposed.FRpcUpdaterApi
 import net.flipper.bridge.connection.feature.rpc.api.model.BsbRpcError
@@ -368,10 +369,20 @@ class FirmwareUpdaterApiImpl(
         }.await()
     }
 
+    @Deprecated(
+        message = "Always asks the bar to check, which changes nothing over LAN",
+        replaceWith = ReplaceWith("startUpdateCheck()")
+    )
     override suspend fun checkForUpdates(): CResult<Unit> = defaultFirmwareUpdateChecker.checkForUpdates()
 
     override suspend fun checkForUpdatesAndAwaitCompletion(): CResult<Unit> {
         return awaitingFirmwareUpdateChecker.checkForUpdates()
+    }
+
+    override suspend fun startUpdateCheck(): CResult<Unit> {
+        return fFeatureProvider.getSync<FFirmwareUpdateFeatureApi>()
+            ?.checkForUpdates()
+            ?: CResult.failure(IllegalStateException("Firmware update feature is null"))
     }
 
     // Reset updater when connected to another device

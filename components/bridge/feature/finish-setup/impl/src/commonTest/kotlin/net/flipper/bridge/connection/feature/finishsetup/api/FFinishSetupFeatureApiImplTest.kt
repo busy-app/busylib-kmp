@@ -107,6 +107,8 @@ class FFinishSetupFeatureApiImplTest {
 
         override val updateVersionChangelog: WrappedFlow<String?> =
             MutableStateFlow<String?>(null).asFlow().wrap()
+
+        override suspend fun checkForUpdates(): CResult<Unit> = CResult.Success(Unit)
     }
 
     private class FakeConnectedDeviceApi : FConnectedDeviceApi {

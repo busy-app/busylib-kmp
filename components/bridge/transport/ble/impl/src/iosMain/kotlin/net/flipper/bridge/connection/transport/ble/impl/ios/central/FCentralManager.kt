@@ -22,16 +22,19 @@ import net.flipper.bridge.connection.transport.ble.impl.ios.peripheral.FPeripher
 import net.flipper.busylib.core.di.BusyLibGraph
 import net.flipper.busylib.core.wrapper.WrappedStateFlow
 import net.flipper.busylib.core.wrapper.wrap
+import net.flipper.core.busylib.ktx.common.toByteArray
 import net.flipper.core.busylib.log.LogTagProvider
 import net.flipper.core.busylib.log.error
 import net.flipper.core.busylib.log.info
 import net.flipper.core.busylib.log.verbose
 import net.flipper.core.busylib.log.warn
 import platform.CoreBluetooth.CBAdvertisementDataLocalNameKey
+import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
 import platform.CoreBluetooth.CBCentralManager
 import platform.CoreBluetooth.CBManagerState
 import platform.CoreBluetooth.CBPeripheral
 import platform.CoreBluetooth.CBUUID
+import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSNumber
 import platform.Foundation.NSUUID
@@ -273,6 +276,12 @@ class FCentralManager internal constructor(
 
         verbose { "#didDiscover peripheral=$uuid name=$name rssi=$rssi ad=$advertisementData" }
 
+        val manufacturerData = advertisementData[CBAdvertisementDataManufacturerDataKey] as? NSData
+        if (manufacturerData?.toByteArray()?.hasPairingModeCompanyId() != true) {
+            verbose { "Skip peripheral=$uuid: not in pairing mode" }
+            return
+        }
+
         val devices = _discoveredStream.updateAndGet { current ->
             val existing = current.firstOrNull { it.id == uuid }
             val resolved = name ?: existing?.name
@@ -280,6 +289,12 @@ class FCentralManager internal constructor(
         }
         verbose { "Emitted to discovered stream, total devices: ${devices.size}" }
     }
+}
+
+private fun ByteArray.hasPairingModeCompanyId(): Boolean {
+    if (size < Short.SIZE_BYTES) return false
+    val companyId = this[0].toUByte().toInt() or (this[1].toUByte().toInt() shl Byte.SIZE_BITS)
+    return companyId == BleConstants.PAIRING_MODE_COMPANY_ID
 }
 
 private fun CBCentralManager.retrievePeripheral(id: NSUUID): CBPeripheral? {

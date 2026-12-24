@@ -4,14 +4,19 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import net.flipper.bridge.connection.feature.common.api.FDeviceFeature
 import net.flipper.bridge.connection.feature.common.api.FDeviceFeatureApi
 import net.flipper.bridge.connection.feature.common.api.FDeviceFeatureKey
@@ -65,6 +70,14 @@ class FFirmwareUpdateFeatureApiImpl(
     private val availableVersionFlow = combinedFlows.availableVersionFlow
     override val updateStatusFlow = combinedFlows.updateStatusFlow.wrap()
 
+    private val isLanUpdateFlow = deviceApi
+        .tryCast<FHTTPDeviceApi>()
+        ?.hasCapability(FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED)
+        .orElse { false }
+        .distinctUntilChanged()
+
+    private val lanCheckRequestFlow = MutableSharedFlow<Unit>()
+
     override suspend fun setAutoUpdate(isEnabled: Boolean): CResult<Unit> {
         val request = AutoUpdate(
             isEnabled = isEnabled,
@@ -89,15 +102,16 @@ class FFirmwareUpdateFeatureApiImpl(
         }, mapper = { it.isEnabled })
         .wrap()
 
-    override val updateVersionFlow = deviceApi
-        .tryCast<FHTTPDeviceApi>()
-        ?.hasCapability(FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED)
-        .orElse { false }
-        .distinctUntilChanged()
+    override val updateVersionFlow = isLanUpdateFlow
         .flatMapLatest { useRestApiVersion ->
             info { "#updateVersionFlow useRestApiVersion: $useRestApiVersion" }
             if (useRestApiVersion) {
-                lanUpdateVersionProvider.get()
+                lanCheckRequestFlow
+                    .onStart { emit(Unit) }
+                    .transformLatest {
+                        emit(BsbUpdateVersion.CheckingOnBBInProgress)
+                        emitAll(lanUpdateVersionProvider.get())
+                    }
             } else {
                 availableVersionFlow
                     .map { version ->
@@ -145,6 +159,17 @@ class FFirmwareUpdateFeatureApiImpl(
         .shareIn(scope, SharingStarted.Lazily, 1)
         .asFlow()
         .wrap()
+
+    override suspend fun checkForUpdates(): CResult<Unit> {
+        if (isLanUpdateFlow.first()) {
+            lanCheckRequestFlow.emit(Unit)
+            return CResult.success(Unit)
+        }
+        return rpcFeatureApi.fRpcUpdaterApi
+            .startUpdateCheck()
+            .map { }
+            .toCResult()
+    }
 
     @Inject
     @ContributesIntoMap(BusyLibGraph::class, binding<FDeviceFeatureApi.Factory>())

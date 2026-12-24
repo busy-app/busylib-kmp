@@ -19,7 +19,13 @@ interface FirmwareUpdaterApi {
     suspend fun startUpdateInstall(): StartUpdateResponse
 
     /** @return failure with [FirmwareUpdateCheckError.RpcUnavailable] or the request error if it cannot be sent. */
+    @Deprecated(
+        message = "Always asks the bar to check, which changes nothing over LAN",
+        replaceWith = ReplaceWith("startUpdateCheck()")
+    )
     suspend fun checkForUpdates(): CResult<Unit>
+
+    suspend fun startUpdateCheck(): CResult<Unit>
 
     /**
      * @return success after checking, including when no update is available;

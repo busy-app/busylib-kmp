@@ -62,21 +62,25 @@ class FDrawToolFeatureApiImplTest {
     }
 
     @Test
-    fun GIVEN_successful_draw_WHEN_showFile_THEN_succeeds() = runTest {
-        val api = FDrawToolFeatureApiImpl(FakeFRpcAssetsApi())
+    fun GIVEN_successful_draw_WHEN_showFile_THEN_succeeds_with_draw_tool_priority() = runTest {
+        val assetsApi = FakeFRpcAssetsApi()
+        val api = FDrawToolFeatureApiImpl(assetsApi)
 
         val result = api.showFile(Path("image.png"), DrawToolDisplaySide.FRONT)
 
         assertIs<CResult.Success<Unit>>(result)
+        assertEquals(55, assetsApi.displayDrawRequests.single().priority)
     }
 
     @Test
-    fun GIVEN_successful_draw_WHEN_showPreview_THEN_succeeds() = runTest {
-        val api = FDrawToolFeatureApiImpl(FakeFRpcAssetsApi())
+    fun GIVEN_successful_draw_WHEN_showPreview_THEN_succeeds_with_draw_tool_priority() = runTest {
+        val assetsApi = FakeFRpcAssetsApi()
+        val api = FDrawToolFeatureApiImpl(assetsApi)
 
         val result = api.showPreview(ByteArray(1), DrawToolDisplaySide.BACK)
 
         assertIs<CResult.Success<Unit>>(result)
+        assertEquals(55, assetsApi.displayDrawRequests.single().priority)
     }
 
     @Test

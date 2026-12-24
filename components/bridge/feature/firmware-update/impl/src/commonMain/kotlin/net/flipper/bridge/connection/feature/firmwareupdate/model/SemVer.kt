@@ -8,56 +8,63 @@ internal data class SemVer(
     val majorVersion: Int,
     val minorVersion: Int,
     val patchVersion: Int? = null,
-    val additionalVersion: Int? = null
+    val additionalVersion: Int? = null,
+    val isReleaseCandidate: Boolean = false
 ) : Comparable<SemVer> {
 
     override fun compareTo(other: SemVer): Int {
-        var comparableNumber = majorVersion.compareTo(other.majorVersion)
-        if (comparableNumber != 0) {
-            return comparableNumber
+        val releaseComparison = compareReleaseNumbers(other)
+        if (releaseComparison != 0) {
+            return releaseComparison
         }
-        comparableNumber = minorVersion.compareTo(other.minorVersion)
-        if (other.patchVersion == null ||
-            patchVersion == null ||
-            comparableNumber != 0
-        ) {
-            return comparableNumber
-        }
+        return other.isReleaseCandidate.compareTo(isReleaseCandidate)
+    }
 
-        comparableNumber = patchVersion.compareTo(other.patchVersion)
-        if (other.additionalVersion == null ||
-            additionalVersion == null ||
-            comparableNumber != 0
-        ) {
-            return comparableNumber
-        }
-
-        return additionalVersion.compareTo(other.additionalVersion)
+    private fun compareReleaseNumbers(other: SemVer): Int {
+        return compareValuesBy(
+            this,
+            other,
+            SemVer::majorVersion,
+            SemVer::minorVersion,
+            { version -> version.patchVersion ?: 0 },
+            { version -> version.additionalVersion ?: 0 }
+        )
     }
 
     override fun toString(): String {
-        return when {
+        val releaseNumbers = when {
             additionalVersion != null -> "$majorVersion.$minorVersion.$patchVersion.$additionalVersion"
             patchVersion != null -> "$majorVersion.$minorVersion.$patchVersion"
             else -> "$majorVersion.$minorVersion"
         }
+        return if (isReleaseCandidate) "$releaseNumbers$RELEASE_CANDIDATE_SUFFIX" else releaseNumbers
     }
 
     companion object {
+        private const val RELEASE_CANDIDATE_SUFFIX = "-rc"
+
         @Suppress("MagicNumber")
         fun fromString(version: String): SemVer? {
-            val versionParts = version.split(".")
+            val isReleaseCandidate = version.endsWith(RELEASE_CANDIDATE_SUFFIX)
+            val versionParts = version.removeSuffix(RELEASE_CANDIDATE_SUFFIX).split(".")
             if (versionParts.size < 2 || versionParts.size > 4) {
                 return null
             }
-            return runCatching {
-                SemVer(
-                    majorVersion = versionParts[0].toInt(),
-                    minorVersion = versionParts[1].toInt(),
-                    patchVersion = versionParts.getOrNull(2)?.toInt(),
-                    additionalVersion = versionParts.getOrNull(3)?.toInt()
-                )
-            }.getOrNull()
+            val numbers = versionParts.map { part -> parseNumber(part) ?: return null }
+            return SemVer(
+                majorVersion = numbers[0],
+                minorVersion = numbers[1],
+                patchVersion = numbers.getOrNull(2),
+                additionalVersion = numbers.getOrNull(3),
+                isReleaseCandidate = isReleaseCandidate
+            )
+        }
+
+        private fun parseNumber(part: String): Int? {
+            if (part.isEmpty() || !part.all { char -> char in '0'..'9' }) {
+                return null
+            }
+            return part.toIntOrNull()
         }
     }
 }
