@@ -4,6 +4,7 @@ import io.ktor.client.engine.DEFAULT_CAPABILITIES
 import io.ktor.client.engine.HttpClientEngineBase
 import io.ktor.client.engine.HttpClientEngineCapability
 import io.ktor.client.engine.HttpClientEngineConfig
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.websocket.WebSocketCapability
 import io.ktor.client.plugins.websocket.WebSocketExtensionsCapability
 import io.ktor.client.request.HttpRequestData
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.IOException
 import net.flipper.bridge.connection.transport.combined.impl.connections.AutoReconnectConnection
 import net.flipper.bridge.connection.transport.combined.impl.connections.SharedConnectionPool
 import net.flipper.bridge.connection.transport.combined.impl.utils.hasType
@@ -29,13 +31,11 @@ import net.flipper.core.busylib.log.error
 import net.flipper.core.busylib.log.verbose
 import kotlin.time.Duration.Companion.seconds
 
-private val LOCAL_CONNECTION_TIMEOUT = 15.seconds
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class FCombinedHttpEngine(
     private val connectionPool: SharedConnectionPool,
     private val connections: StateFlow<List<AutoReconnectConnection>>,
-    private val localConnectionFlow: Flow<Boolean>
+    private val directConnectionFlow: Flow<Boolean>
 ) : HttpClientEngineBase("bb-combined-http"), LogTagProvider {
     override val TAG = "FCombinedHttpEngine"
 
@@ -44,8 +44,8 @@ class FCombinedHttpEngine(
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val requestedCapabilities = data.attributes.getOrNull(RequestCapabilityKey)
-        if (requestedCapabilities.orEmpty().contains(FHTTPTransportCapability.BB_LOCAL_CONNECTION)) {
-            awaitLocalConnection()
+        if (requestedCapabilities.orEmpty().contains(FHTTPTransportCapability.BB_DIRECT_CONNECTION)) {
+            awaitDirectConnection()
         }
 
         val currentDelegates = connectionPool.get().first().map { snapshot ->
@@ -61,7 +61,7 @@ class FCombinedHttpEngine(
             }
             deviceApi to snapshot.capabilities
         }.filterNotNull()
-        check(currentDelegates.isNotEmpty()) { "No connected devices" }
+        if (currentDelegates.isEmpty()) throw IOException("No connected devices")
 
         val filteredDelegates = if (requestedCapabilities.isNullOrEmpty()) {
             currentDelegates.toList()
@@ -69,7 +69,9 @@ class FCombinedHttpEngine(
             currentDelegates.filter { it.second.containsAll(requestedCapabilities) }
                 .also {
                     if (it.isEmpty()) {
-                        error("No delegate with capabilities $requestedCapabilities. Existed: $currentDelegates")
+                        throw IOException(
+                            "No delegate with capabilities $requestedCapabilities. Existed: $currentDelegates"
+                        )
                     }
                 }
         }.map { it.first }
@@ -77,16 +79,24 @@ class FCombinedHttpEngine(
         return executeWithRetry(data, filteredDelegates)
     }
 
-    private suspend fun awaitLocalConnection() {
+    /**
+     * Bluetooth stays off while the cloud works, so a request that cannot go through the cloud turns it on and waits.
+     *
+     * @throws ConnectTimeoutException the only way for a Ktor engine to fail a request;
+     * unlike other exceptions, it is not retried, so the wait does not repeat
+     */
+    private suspend fun awaitDirectConnection() {
         val hasBluetooth = connections.value.any { connection ->
             connection.config.hasType(FInternalTransportConnectionType.BLE)
         }
         if (!hasBluetooth) return
 
-        val isConnected = withTimeoutOrNull(LOCAL_CONNECTION_TIMEOUT) {
-            localConnectionFlow.first { isLocalConnection -> isLocalConnection }
+        val isConnected = withTimeoutOrNull(DIRECT_CONNECTION_TIMEOUT) {
+            directConnectionFlow.first { isDirectConnection -> isDirectConnection }
         }
-        check(isConnected == true) { "No local connection in $LOCAL_CONNECTION_TIMEOUT" }
+        if (isConnected == null) {
+            throw ConnectTimeoutException("No Bluetooth or LAN connection in $DIRECT_CONNECTION_TIMEOUT")
+        }
     }
 
     @InternalAPI
@@ -106,10 +116,14 @@ class FCombinedHttpEngine(
                 lastException = it
             }
         }
-        throw lastException ?: error("No delegates available")
+        throw lastException ?: IOException("No delegates available")
     }
 
     // It should be as wide as possible
     override val supportedCapabilities: Set<HttpClientEngineCapability<*>>
         get() = DEFAULT_CAPABILITIES + WebSocketCapability + WebSocketExtensionsCapability
+
+    companion object {
+        private val DIRECT_CONNECTION_TIMEOUT = 15.seconds
+    }
 }

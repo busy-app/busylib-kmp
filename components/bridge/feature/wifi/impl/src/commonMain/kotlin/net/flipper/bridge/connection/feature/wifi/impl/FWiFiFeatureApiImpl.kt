@@ -139,7 +139,7 @@ class FWiFiFeatureApiImpl(
     }
 
     override val isWifiEditingAllowed = fHTTPDeviceApi
-        ?.requestLocalConnection()
+        ?.requestDirectConnection()
         .orElse { false }
         .wrap()
 

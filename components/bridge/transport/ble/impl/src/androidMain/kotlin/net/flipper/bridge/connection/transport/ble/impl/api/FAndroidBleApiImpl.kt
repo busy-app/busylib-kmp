@@ -50,7 +50,7 @@ class FAndroidBleApiImpl(
 
     private val _capabilities = flowOf(
         listOf(
-            FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+            FHTTPTransportCapability.BB_DIRECT_CONNECTION,
         )
     ).shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 

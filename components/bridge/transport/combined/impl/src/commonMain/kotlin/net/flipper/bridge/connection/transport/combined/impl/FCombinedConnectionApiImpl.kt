@@ -51,8 +51,6 @@ import net.flipper.core.busylib.log.info
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private val LOCAL_CONNECTION_STOP_TIMEOUT = 30.seconds
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class FCombinedConnectionApiImpl(
     private var currentConfig: FCombinedConnectionConfig,
@@ -64,7 +62,7 @@ class FCombinedConnectionApiImpl(
 ) : FCombinedConnectionApi, LogTagProvider, FStatusStreamingApi {
     override val TAG = "FCombinedConnectionApi"
 
-    private val isLocalConnectionRequestedFlow = MutableStateFlow(false)
+    private val isDirectConnectionRequestedFlow = MutableStateFlow(false)
 
     // Visible for testing
     val connections: StateFlow<List<AutoReconnectConnection>>
@@ -75,7 +73,7 @@ class FCombinedConnectionApiImpl(
         .flatMapLatest(::isBluetoothNeeded)
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
-    private val isBluetoothAllowedFlow = isLocalConnectionRequestedFlow
+    private val isBluetoothAllowedFlow = isDirectConnectionRequestedFlow
         .flatMapLatest { isRequested -> if (isRequested) flowOf(true) else isBluetoothNeededFlow }
 
     init {
@@ -98,20 +96,20 @@ class FCombinedConnectionApiImpl(
             .distinct()
     }
 
-    private val localConnectionFlow = hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
+    private val directConnectionFlow = hasCapability(FHTTPTransportCapability.BB_DIRECT_CONNECTION)
         .distinctUntilChanged()
-        .onStart { isLocalConnectionRequestedFlow.value = true }
-        .onCompletion { isLocalConnectionRequestedFlow.value = false }
+        .onStart { isDirectConnectionRequestedFlow.value = true }
+        .onCompletion { isDirectConnectionRequestedFlow.value = false }
         .shareIn(
             scope = scope,
             started = SharingStarted.WhileSubscribed(
-                stopTimeout = LOCAL_CONNECTION_STOP_TIMEOUT,
+                stopTimeout = DIRECT_CONNECTION_STOP_TIMEOUT,
                 replayExpiration = Duration.ZERO
             ),
             replay = 1
         )
 
-    private val httpEngine = FCombinedHttpEngine(connectionPool, connections, localConnectionFlow)
+    private val httpEngine = FCombinedHttpEngine(connectionPool, connections, directConnectionFlow)
 
     override val deviceName: String
         get() = currentConfig.name
@@ -120,8 +118,8 @@ class FCombinedConnectionApiImpl(
         return _capabilities
     }
 
-    override fun requestLocalConnection(): Flow<Boolean> {
-        return localConnectionFlow
+    override fun requestDirectConnection(): Flow<Boolean> {
+        return directConnectionFlow
     }
 
     private fun createConnection(config: FDeviceConnectionConfig<*>): AutoReconnectConnection {
@@ -242,5 +240,9 @@ class FCombinedConnectionApiImpl(
         connections.value.forEach { connection ->
             runSuspendCatching { connection.disconnect() }
         }
+    }
+
+    companion object {
+        private val DIRECT_CONNECTION_STOP_TIMEOUT = 30.seconds
     }
 }

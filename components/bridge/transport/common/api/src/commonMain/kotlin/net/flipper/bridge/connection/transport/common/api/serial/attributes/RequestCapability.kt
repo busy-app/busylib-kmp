@@ -19,10 +19,10 @@ fun HttpRequestBuilder.requireCapabilities(vararg capabilities: FHTTPTransportCa
 }
 
 /**
- * Restricts this request to a local (LAN/BLE) connection.
+ * Restricts this request to a direct connection: BLE or LAN, not the cloud.
  *
- * Shorthand for [requireCapabilities] with [FHTTPTransportCapability.BB_LOCAL_CONNECTION].
+ * Shorthand for [requireCapabilities] with [FHTTPTransportCapability.BB_DIRECT_CONNECTION].
  */
-fun HttpRequestBuilder.requireLocalConnection() {
-    requireCapabilities(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
+fun HttpRequestBuilder.requireDirectConnection() {
+    requireCapabilities(FHTTPTransportCapability.BB_DIRECT_CONNECTION)
 }

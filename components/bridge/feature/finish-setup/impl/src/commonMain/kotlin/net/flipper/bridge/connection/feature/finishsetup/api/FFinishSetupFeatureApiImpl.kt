@@ -79,7 +79,7 @@ class FFinishSetupFeatureApiImpl(
             if (isSetupFinishedBefore) {
                 bleStatusFlow
             } else {
-                combine(bleStatusFlow, httpDeviceApi.requestLocalConnection()) { bleStatus, _ -> bleStatus }
+                combine(bleStatusFlow, httpDeviceApi.requestDirectConnection()) { bleStatus, _ -> bleStatus }
             }
         }
     }

@@ -17,9 +17,6 @@ import net.flipper.bridge.connection.transport.combined.BluetoothFallbackConfig
 import net.flipper.busylib.core.di.BusyLibGraph
 import kotlin.time.Duration.Companion.seconds
 
-private val CLOUD_CONNECT_TIMEOUT = 5.seconds
-private val STOP_TIMEOUT = 30.seconds
-
 @Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesBinding(
@@ -62,5 +59,10 @@ class CloudFirstBluetoothPolicy(
             if (!isPreferredConnected) delay(CLOUD_CONNECT_TIMEOUT)
             emit(!isPreferredConnected)
         }
+    }
+
+    companion object {
+        private val CLOUD_CONNECT_TIMEOUT = 5.seconds
+        private val STOP_TIMEOUT = 30.seconds
     }
 }

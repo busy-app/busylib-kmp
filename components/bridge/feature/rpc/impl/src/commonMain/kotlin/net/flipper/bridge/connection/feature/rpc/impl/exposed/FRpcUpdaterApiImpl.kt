@@ -103,7 +103,7 @@ class FRpcUpdaterApiImpl(
         return runSuspendCatching(dispatcher) {
             httpClient.post("/api/update") {
                 requireCapabilities(
-                    FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+                    FHTTPTransportCapability.BB_DIRECT_CONNECTION,
                     FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED
                 )
                 contentType(ContentType.Application.OctetStream)

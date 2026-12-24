@@ -65,7 +65,7 @@ class SharedConnectionPoolTest {
     fun GIVEN_connected_http_device_api_WHEN_pool_is_collected_THEN_snapshot_carries_capabilities() =
         runTest {
             val capabilities = listOf(
-                FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+                FHTTPTransportCapability.BB_DIRECT_CONNECTION,
                 FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED
             )
 
