@@ -469,7 +469,13 @@ class FCombinedConnectionApiImplTest {
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
                 listener = listener,
-                connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB, configC to builderC)),
+                connectionBuilder = RoutingConnectionBuilder(
+                    mapOf(
+                        configA to builderA,
+                        configB to builderB,
+                        configC to builderC
+                    )
+                ),
                 bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
                 scope = backgroundScope,
                 dispatcher = StandardTestDispatcher(testScheduler)
@@ -517,7 +523,13 @@ class FCombinedConnectionApiImplTest {
             val sut = FCombinedConnectionApiImpl(
                 currentConfig = config1,
                 listener = listener,
-                connectionBuilder = RoutingConnectionBuilder(mapOf(configA to builderA, configB to builderB, configC to builderC)),
+                connectionBuilder = RoutingConnectionBuilder(
+                    mapOf(
+                        configA to builderA,
+                        configB to builderB,
+                        configC to builderC
+                    )
+                ),
                 bluetoothFallbackPolicy = PermanentBluetoothPolicy(),
                 scope = backgroundScope,
                 dispatcher = StandardTestDispatcher(testScheduler)
