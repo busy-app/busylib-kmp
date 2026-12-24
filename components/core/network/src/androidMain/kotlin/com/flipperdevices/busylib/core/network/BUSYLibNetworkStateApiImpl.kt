@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import net.flipper.busylib.core.wrapper.wrap
 import net.flipper.core.busylib.log.LogTagProvider
+import net.flipper.core.busylib.log.error
 import net.flipper.core.busylib.log.info
 
 class BUSYLibNetworkStateApiImpl(
@@ -31,9 +32,10 @@ class BUSYLibNetworkStateApiImpl(
             )
         )
     )
-    private val defaultNetworkCapabilitiesFlow = MutableStateFlow(
-        connectivityManager?.run { getNetworkCapabilities(activeNetwork) }
-    )
+    private val defaultNetworkCapabilitiesFlow = MutableStateFlow(getDefaultNetworkCapabilities())
+
+    // Without a working ConnectivityManager the network counts as available: the connection attempt itself decides
+    private val isNetworkTrackedFlow = MutableStateFlow(true)
 
     override val isInternetAvailableFlow = defaultNetworkCapabilitiesFlow
         .map { capabilities -> capabilities.hasInternet() }
@@ -42,15 +44,32 @@ class BUSYLibNetworkStateApiImpl(
 
     override val isNetworkAvailableFlow = combine(
         defaultNetworkCapabilitiesFlow.map { capabilities -> capabilities.hasUnderlyingNetwork() },
+        isNetworkTrackedFlow,
         lifecycleHolder.isAnyLifecycleOnStartFlow
-    ) { isNetworkAvailable, isAllLifecyclesOnStart ->
-        info { "Is network available: $isNetworkAvailable, is all lifecycle on start: $isAllLifecyclesOnStart" }
-        isNetworkAvailable && isAllLifecyclesOnStart
+    ) { isNetworkAvailable, isNetworkTracked, isAllLifecyclesOnStart ->
+        info {
+            "Is network available: $isNetworkAvailable, is network tracked: $isNetworkTracked, " +
+                "is all lifecycle on start: $isAllLifecyclesOnStart"
+        }
+        (isNetworkAvailable || !isNetworkTracked) && isAllLifecyclesOnStart
     }.stateIn(scope, SharingStarted.Eagerly, false).wrap()
 
     init {
         info { "Init with manager $connectivityManager" }
-        connectivityManager?.registerDefaultNetworkCallback(this)
+        isNetworkTrackedFlow.value = trackDefaultNetwork()
+    }
+
+    private fun getDefaultNetworkCapabilities(): NetworkCapabilities? {
+        return runCatching { connectivityManager?.run { getNetworkCapabilities(activeNetwork) } }
+            .onFailure { t -> error(t) { "Failed to read the default network" } }
+            .getOrNull()
+    }
+
+    private fun trackDefaultNetwork(): Boolean {
+        val manager = connectivityManager ?: return false
+        return runCatching { manager.registerDefaultNetworkCallback(this) }
+            .onFailure { t -> error(t) { "Failed to track the default network" } }
+            .isSuccess
     }
 
     override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
