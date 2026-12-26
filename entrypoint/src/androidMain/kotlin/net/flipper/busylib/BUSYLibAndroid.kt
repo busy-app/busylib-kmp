@@ -1,8 +1,7 @@
 package net.flipper.busylib
 
 import android.content.Context
-import com.flipperdevices.core.network.BUSYLibNetworkStateApi
-import com.flipperdevices.core.network.BUSYLibNetworkStateApiNoop
+import com.flipperdevices.busylib.core.network.BUSYLibAndroidNetworkStateApi
 import com.russhwolf.settings.ObservableSettings
 import com.russhwolf.settings.SharedPreferencesSettings
 import dev.zacsweers.metro.Inject
@@ -13,6 +12,7 @@ import net.flipper.bridge.connection.config.api.FDevicePersistedStorage
 import net.flipper.bridge.connection.feature.provider.api.FFeatureProvider
 import net.flipper.bridge.connection.orchestrator.api.FDeviceOrchestrator
 import net.flipper.bridge.connection.service.api.FConnectionService
+import net.flipper.bridge.connection.transport.combined.BluetoothFallbackConfig
 import net.flipper.bridge.device.firmwareupdate.updater.api.FirmwareUpdaterApi
 import net.flipper.bsb.auth.principal.api.BUSYLibPrincipalApi
 import net.flipper.bsb.cloud.api.BUSYLibHostApi
@@ -60,8 +60,9 @@ class BUSYLibAndroid(
             settings: ObservableSettings,
             // Android-specific factory
             context: Context,
-            hostApi: BUSYLibHostApi = BUSYLibHostApiStub("cloud.busy.app"),
-            networkStateApi: BUSYLibNetworkStateApi = BUSYLibNetworkStateApiNoop()
+            networkStateApi: BUSYLibAndroidNetworkStateApi,
+            isTimerPushSupported: Boolean,
+            hostApi: BUSYLibHostApi = BUSYLibHostApiStub("cloud.busy.app")
         ): BUSYLibAndroid {
             val graph = createGraphFactory<BUSYLibGraphAndroid.Factory>().create(
                 scope,
@@ -70,6 +71,7 @@ class BUSYLibAndroid(
                 context,
                 hostApi,
                 networkStateApi,
+                BluetoothFallbackConfig(isTimerPushSupported = isTimerPushSupported),
                 SharedPreferencesSettings.Factory(context).create("busylib_settings")
             )
             return graph.busyLib

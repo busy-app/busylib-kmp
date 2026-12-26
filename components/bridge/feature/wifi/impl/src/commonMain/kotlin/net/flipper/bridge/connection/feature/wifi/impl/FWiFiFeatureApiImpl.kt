@@ -31,8 +31,6 @@ import net.flipper.bridge.connection.feature.wifi.mapper.toWiFiNetwork
 import net.flipper.bridge.connection.feature.wifi.mapper.toWifiSecurityMethod
 import net.flipper.bridge.connection.transport.common.api.FConnectedDeviceApi
 import net.flipper.bridge.connection.transport.common.api.serial.FHTTPDeviceApi
-import net.flipper.bridge.connection.transport.common.api.serial.FHTTPTransportCapability
-import net.flipper.bridge.connection.transport.common.api.serial.hasCapability
 import net.flipper.busylib.core.di.BusyLibGraph
 import net.flipper.busylib.core.wrapper.CResult
 import net.flipper.busylib.core.wrapper.WrappedFlow
@@ -141,7 +139,7 @@ class FWiFiFeatureApiImpl(
     }
 
     override val isWifiEditingAllowed = fHTTPDeviceApi
-        ?.hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
+        ?.requestDirectConnection()
         .orElse { false }
         .wrap()
 

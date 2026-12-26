@@ -35,6 +35,7 @@ class ConnectionTestApplication : Application() {
             settings = settings,
             context = this,
             networkStateApi = BUSYLibNetworkStateApiImpl(this, scope),
+            isTimerPushSupported = false,
             hostApi = hostApi
         )
     }

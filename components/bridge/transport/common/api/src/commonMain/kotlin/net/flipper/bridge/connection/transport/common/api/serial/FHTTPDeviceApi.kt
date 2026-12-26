@@ -14,6 +14,13 @@ interface FHTTPDeviceApi {
      * instead of just wrapping a static list with `flowOf()`.
      */
     fun getCapabilities(): Flow<List<FHTTPTransportCapability>> = flowOf(emptyList())
+
+    /**
+     * Keeps Bluetooth allowed while collected, even when the cloud works.
+     *
+     * @return whether BusyBar is connected directly, over BLE or LAN
+     */
+    fun requestDirectConnection(): Flow<Boolean> = hasCapability(FHTTPTransportCapability.BB_DIRECT_CONNECTION)
 }
 
 fun FHTTPDeviceApi.hasCapability(

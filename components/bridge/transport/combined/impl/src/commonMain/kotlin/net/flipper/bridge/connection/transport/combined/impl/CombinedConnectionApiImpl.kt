@@ -8,7 +8,7 @@ import net.flipper.bridge.connection.connectionbuilder.api.FDeviceConfigToConnec
 import net.flipper.bridge.connection.transport.combined.CombinedConnectionApi
 import net.flipper.bridge.connection.transport.combined.FCombinedConnectionApi
 import net.flipper.bridge.connection.transport.combined.FCombinedConnectionConfig
-import net.flipper.bridge.connection.transport.combined.impl.connections.AutoReconnectConnection
+import net.flipper.bridge.connection.transport.combined.impl.policy.BluetoothFallbackPolicy
 import net.flipper.bridge.connection.transport.common.api.FInternalTransportConnectionStatus
 import net.flipper.bridge.connection.transport.common.api.FTransportConnectionStatusListener
 import net.flipper.busylib.core.di.BusyLibGraph
@@ -16,7 +16,9 @@ import net.flipper.core.busylib.ktx.common.runSuspendCatching
 
 @Inject
 @ContributesBinding(BusyLibGraph::class, binding<CombinedConnectionApi>())
-class CombinedConnectionApiImpl : CombinedConnectionApi {
+class CombinedConnectionApiImpl(
+    private val bluetoothFallbackPolicy: BluetoothFallbackPolicy
+) : CombinedConnectionApi {
     override suspend fun connect(
         scope: CoroutineScope,
         config: FCombinedConnectionConfig,
@@ -25,19 +27,12 @@ class CombinedConnectionApiImpl : CombinedConnectionApi {
     ): Result<FCombinedConnectionApi> = runSuspendCatching {
         listener.onStatusUpdate(FInternalTransportConnectionStatus.Connecting(config.getTransportTypes()))
 
-        val connections = config.connectionConfigs.map { connectionConfig ->
-            AutoReconnectConnection(
-                scope = scope,
-                initialConfig = connectionConfig,
-                connectionBuilder = connectionBuilder
-            )
-        }
         val combinedApi = FCombinedConnectionApiImpl(
             scope = scope,
-            initialConnections = connections,
             listener = listener,
             currentConfig = config,
-            connectionBuilder = connectionBuilder
+            connectionBuilder = connectionBuilder,
+            bluetoothFallbackPolicy = bluetoothFallbackPolicy
         )
         combinedApi.startStatusCollection()
         return@runSuspendCatching combinedApi

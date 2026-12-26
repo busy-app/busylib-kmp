@@ -3,11 +3,12 @@ package net.flipper.bridge.connection.transport.combined.impl.connections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import net.flipper.bridge.connection.connectionbuilder.api.FDeviceConfigToConnection
@@ -117,6 +118,6 @@ internal class WrappedConnectionInternal(
 
     suspend fun disconnect() {
         info { "#disconnect" }
-        scope.cancel()
+        scope.coroutineContext.job.cancelAndJoin()
     }
 }

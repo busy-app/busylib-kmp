@@ -22,7 +22,6 @@ import io.ktor.utils.io.core.remaining
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -139,7 +138,7 @@ class FHttpBLEEngine(
     }
 
     private suspend fun checkRequestCountUnsafe() {
-        val deviceRequestCount = serialApi.getRequestCounterFlow().first()
+        val deviceRequestCount = serialApi.getRequestCounter()
         if (requestCount < deviceRequestCount) {
             error { "Received request count: $deviceRequestCount, but current request count is $requestCount" }
             resetSerialApi()

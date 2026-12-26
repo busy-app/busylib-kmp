@@ -8,7 +8,6 @@ import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import net.flipper.bridge.connection.transport.ble.impl.serial.FSerialBleApi
 import kotlin.test.Test
@@ -82,8 +81,8 @@ private class FakeSerialBleApi : FSerialBleApi {
         }
     }
 
-    override fun getRequestCounterFlow(): StateFlow<Int> {
-        return requestCounterStateFlow
+    override suspend fun getRequestCounter(): Int {
+        return requestCounterStateFlow.value
     }
 
     override suspend fun reset() {

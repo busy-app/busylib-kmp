@@ -11,7 +11,7 @@ import net.flipper.bridge.connection.feature.rpc.api.model.BusyBarStatusPower
 import net.flipper.bridge.connection.feature.rpc.api.model.BusyBarStatusSystem
 import net.flipper.bridge.connection.feature.rpc.api.model.BusyBarVersion
 import net.flipper.bridge.connection.feature.rpc.api.model.StatusFirmware
-import net.flipper.bridge.connection.transport.common.api.serial.attributes.requireLocalConnection
+import net.flipper.bridge.connection.transport.common.api.serial.attributes.requireDirectConnection
 import net.flipper.core.busylib.ktx.common.runSuspendCatching
 
 class FRpcSystemApiImpl(
@@ -30,11 +30,11 @@ class FRpcSystemApiImpl(
         }
     }
 
-    override suspend fun getDeviceStatus(localOnly: Boolean): Result<BusyBarStatusDevice> {
+    override suspend fun getDeviceStatus(directOnly: Boolean): Result<BusyBarStatusDevice> {
         return runSuspendCatching(dispatcher) {
             httpClient.get("/api/status/device") {
-                if (localOnly) {
-                    requireLocalConnection()
+                if (directOnly) {
+                    requireDirectConnection()
                 }
             }.body<BusyBarStatusDevice>()
         }

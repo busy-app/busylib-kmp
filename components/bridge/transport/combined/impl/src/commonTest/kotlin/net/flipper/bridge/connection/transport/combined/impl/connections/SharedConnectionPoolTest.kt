@@ -3,6 +3,7 @@ package net.flipper.bridge.connection.transport.combined.impl.connections
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,6 +35,7 @@ class SharedConnectionPoolTest {
             scope = backgroundScope,
             initialConfig = TestConfig("a"),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = StandardTestDispatcher(testScheduler)
         )
         connectionBuilder.connectCalledDeferred.await()
@@ -63,7 +65,7 @@ class SharedConnectionPoolTest {
     fun GIVEN_connected_http_device_api_WHEN_pool_is_collected_THEN_snapshot_carries_capabilities() =
         runTest {
             val capabilities = listOf(
-                FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+                FHTTPTransportCapability.BB_DIRECT_CONNECTION,
                 FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED
             )
 

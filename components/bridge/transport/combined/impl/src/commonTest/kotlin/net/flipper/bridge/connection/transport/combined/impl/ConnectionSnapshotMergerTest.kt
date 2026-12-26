@@ -42,7 +42,7 @@ class ConnectionSnapshotMergerTest {
         val scope = testScope()
         val deviceApi = TestConnectedDeviceApi()
         val snapshot = ConnectionSnapshot(
-            capabilities = listOf(FHTTPTransportCapability.BB_LOCAL_CONNECTION),
+            capabilities = listOf(FHTTPTransportCapability.BB_DIRECT_CONNECTION),
             status = Connected(scope, deviceApi, FInternalTransportConnectionType.LAN)
         )
 
@@ -275,7 +275,7 @@ class ConnectionSnapshotMergerTest {
                 status = Disconnected(FInternalDisconnectedReason.OTHER)
             ),
             ConnectionSnapshot(
-                capabilities = listOf(FHTTPTransportCapability.BB_LOCAL_CONNECTION),
+                capabilities = listOf(FHTTPTransportCapability.BB_DIRECT_CONNECTION),
                 status = Disconnected(FInternalDisconnectedReason.OTHER)
             )
         )
@@ -285,7 +285,7 @@ class ConnectionSnapshotMergerTest {
         assertEquals(
             listOf(
                 FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED,
-                FHTTPTransportCapability.BB_LOCAL_CONNECTION
+                FHTTPTransportCapability.BB_DIRECT_CONNECTION
             ),
             result.capabilities
         )
@@ -297,7 +297,7 @@ class ConnectionSnapshotMergerTest {
             ConnectionSnapshot(
                 capabilities = listOf(
                     FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED,
-                    FHTTPTransportCapability.BB_LOCAL_CONNECTION
+                    FHTTPTransportCapability.BB_DIRECT_CONNECTION
                 ),
                 status = Disconnected(FInternalDisconnectedReason.OTHER)
             ),
@@ -315,7 +315,7 @@ class ConnectionSnapshotMergerTest {
         assertEquals(
             listOf(
                 FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED,
-                FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+                FHTTPTransportCapability.BB_DIRECT_CONNECTION,
                 FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED
             ),
             result.capabilities
@@ -370,7 +370,7 @@ class ConnectionSnapshotMergerTest {
 
         val snapshots = listOf(
             ConnectionSnapshot(
-                capabilities = listOf(FHTTPTransportCapability.BB_LOCAL_CONNECTION),
+                capabilities = listOf(FHTTPTransportCapability.BB_DIRECT_CONNECTION),
                 status = Connected(scope1, deviceApi1, FInternalTransportConnectionType.LAN)
             ),
             ConnectionSnapshot(
@@ -383,7 +383,7 @@ class ConnectionSnapshotMergerTest {
 
         assertEquals(
             listOf(
-                FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+                FHTTPTransportCapability.BB_DIRECT_CONNECTION,
                 FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED
             ),
             result.capabilities

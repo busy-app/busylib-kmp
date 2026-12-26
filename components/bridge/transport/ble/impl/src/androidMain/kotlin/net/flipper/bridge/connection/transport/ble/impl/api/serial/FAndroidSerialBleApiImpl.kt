@@ -38,7 +38,7 @@ class FAndroidSerialBleApiImpl(
         unsafeSerialApi.sendBytes(data)
     }
 
-    override fun getRequestCounterFlow() = resetApi.getRequestCounterFlow()
+    override suspend fun getRequestCounter() = resetApi.getRequestCounter()
 
     override suspend fun reset() {
         resetApi.reset()

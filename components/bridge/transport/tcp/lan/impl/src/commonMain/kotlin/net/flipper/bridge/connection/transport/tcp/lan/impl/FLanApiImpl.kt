@@ -44,7 +44,7 @@ class FLanApiImpl(
         listOf(
             FHTTPTransportCapability.BB_WEBSOCKET_SUPPORTED,
             FHTTPTransportCapability.BB_DOWNLOAD_UPDATE_SUPPORTED,
-            FHTTPTransportCapability.BB_LOCAL_CONNECTION,
+            FHTTPTransportCapability.BB_DIRECT_CONNECTION,
         )
     ).shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 

@@ -40,6 +40,7 @@ class CombinedMetaInfoApiImplTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -68,6 +69,7 @@ class CombinedMetaInfoApiImplTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -115,6 +117,7 @@ class CombinedMetaInfoApiImplTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -162,6 +165,7 @@ class CombinedMetaInfoApiImplTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -204,6 +208,7 @@ class CombinedMetaInfoApiImplTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = builder1,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
             builder1.connectCalledDeferred.await()
@@ -214,6 +219,7 @@ class CombinedMetaInfoApiImplTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = builder2,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
             builder2.connectCalledDeferred.await()
@@ -275,6 +281,7 @@ class CombinedMetaInfoApiImplTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -334,6 +341,7 @@ class CombinedMetaInfoApiImplTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
