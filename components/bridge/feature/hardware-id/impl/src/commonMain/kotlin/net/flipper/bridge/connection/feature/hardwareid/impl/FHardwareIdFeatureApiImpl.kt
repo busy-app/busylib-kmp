@@ -32,19 +32,19 @@ class FHardwareIdFeatureApiImpl(
     override val TAG = "FHardwareIdFeatureApi"
 
     override fun getHardwareIdFlow(): WrappedFlow<String?> = httpDevice
-        .hasCapability(FHTTPTransportCapability.BB_LOCAL_CONNECTION)
+        .hasCapability(FHTTPTransportCapability.BB_DIRECT_CONNECTION)
         .distinctUntilChanged()
         .mapLatest { hasLocalCapability ->
             if (hasLocalCapability) {
                 exponentialRetry {
                     rpcFeatureApi
                         .fRpcSystemApi
-                        .getDeviceStatus(localOnly = true)
+                        .getDeviceStatus(directOnly = true)
                         .map { deviceStatus -> deviceStatus.serialNumber }
                         .onFailure { error(it) { "Failed to read device status for hardware id, retrying" } }
                 }
             } else {
-                verbose { "Hardware id isn't provided because no local connection" }
+                verbose { "Hardware id isn't provided because no direct connection" }
                 null
             }
         }.wrap()

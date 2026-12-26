@@ -76,7 +76,6 @@ class BLEDeviceConnectionApiImpl(
         listener.onStatusUpdate(FInternalTransportConnectionStatus.Connecting(config.getTransportTypes()))
 
         val resetApi = FIOSResetSerialBleApiImpl(
-            scope = scope,
             fPeripheralApi = peripheral,
             config = config
         )

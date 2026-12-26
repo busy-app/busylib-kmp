@@ -8,6 +8,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -58,6 +59,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -79,6 +81,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -100,6 +103,7 @@ class AutoReconnectConnectionTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -136,6 +140,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -183,6 +188,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -231,6 +237,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -262,6 +269,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -311,6 +319,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -375,6 +384,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -411,6 +421,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -443,6 +454,7 @@ class AutoReconnectConnectionTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -468,6 +480,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -509,6 +522,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -555,6 +569,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -605,6 +620,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -661,6 +677,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -686,6 +703,7 @@ class AutoReconnectConnectionTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -731,6 +749,7 @@ class AutoReconnectConnectionTest {
                 scope = parentScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -762,6 +781,7 @@ class AutoReconnectConnectionTest {
             scope = parentScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -802,6 +822,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -825,6 +846,7 @@ class AutoReconnectConnectionTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -875,6 +897,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -904,6 +927,7 @@ class AutoReconnectConnectionTest {
                 scope = backgroundScope,
                 initialConfig = TestConfig(),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -955,6 +979,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -1025,6 +1050,7 @@ class AutoReconnectConnectionTest {
             scope = backgroundScope,
             initialConfig = TestConfig(),
             connectionBuilder = connectionBuilder,
+            isAllowedFlow = flowOf(true),
             dispatcher = testDispatcher
         )
 
@@ -1118,6 +1144,7 @@ class AutoReconnectConnectionTest {
                 scope = testScope,
                 initialConfig = TestConfig("initial"),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 
@@ -1233,6 +1260,7 @@ class AutoReconnectConnectionTest {
                 scope = testScope,
                 initialConfig = TestConfig("initial"),
                 connectionBuilder = connectionBuilder,
+                isAllowedFlow = flowOf(true),
                 dispatcher = testDispatcher
             )
 

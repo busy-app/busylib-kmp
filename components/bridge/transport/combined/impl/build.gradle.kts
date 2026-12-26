@@ -18,6 +18,10 @@ kotlin {
         implementation(projects.components.bridge.connectionbuilder.api)
     }
 
+    sourceSets.androidMain.dependencies {
+        implementation(projects.components.core.network)
+    }
+
     sourceSets.commonTest.dependencies {
         implementation(libs.kotlin.test)
         implementation(libs.kotlin.coroutines.test)

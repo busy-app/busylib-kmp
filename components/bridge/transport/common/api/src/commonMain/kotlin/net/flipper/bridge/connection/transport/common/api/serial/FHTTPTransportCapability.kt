@@ -16,12 +16,12 @@ enum class FHTTPTransportCapability {
     BB_DOWNLOAD_UPDATE_SUPPORTED,
 
     /**
-     * Capability means a local connection is currently active
+     * The application talks to BusyBar itself, over BLE or LAN, and not through the cloud
      *
      * ### Example:
-     * We can disconnect Wi-Fi only if there is another local connection available (such as LAN or BLE)
+     * We can disconnect Wi-Fi only if there is a direct connection.
      * Otherwise, if the device is connected only via the cloud,
      * disconnecting Wi-Fi would result in losing the connection to BusyBar
      */
-    BB_LOCAL_CONNECTION
+    BB_DIRECT_CONNECTION
 }
