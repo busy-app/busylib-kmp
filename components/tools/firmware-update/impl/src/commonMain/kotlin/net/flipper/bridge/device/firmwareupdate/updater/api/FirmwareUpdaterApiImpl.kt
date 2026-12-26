@@ -6,14 +6,18 @@ import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
+import kotlinx.coroutines.withTimeoutOrNull
 import net.flipper.bridge.connection.config.api.FDevicePersistedStorage
 import net.flipper.bridge.connection.feature.firmwareupdate.api.FFirmwareUpdateFeatureApi
 import net.flipper.bridge.connection.feature.firmwareupdate.model.BsbUpdateStatus
@@ -46,6 +51,7 @@ import net.flipper.bridge.device.firmwareupdate.downloader.api.FirmwareDownloade
 import net.flipper.bridge.device.firmwareupdate.status.api.UpdateStatusProvider
 import net.flipper.bridge.device.firmwareupdate.updater.log.FwUpdateStateLogger
 import net.flipper.bridge.device.firmwareupdate.updater.mapper.FwUpdateStatusMapper
+import net.flipper.bridge.device.firmwareupdate.updater.model.FirmwareUpdateCheckError
 import net.flipper.bridge.device.firmwareupdate.updater.model.FwInstallRequest
 import net.flipper.bridge.device.firmwareupdate.updater.model.FwUpdateEvent
 import net.flipper.bridge.device.firmwareupdate.updater.model.FwUpdateState
@@ -71,6 +77,7 @@ import net.flipper.core.busylib.log.error
 import net.flipper.core.busylib.log.info
 import net.flipper.core.ktor.di.qualifier.KtorNetworkClientQualifier
 import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @Inject
@@ -367,23 +374,59 @@ class FirmwareUpdaterApiImpl(
         }.await()
     }
 
-    @Deprecated(
-        message = "Always asks the bar to check, which changes nothing over LAN",
-        replaceWith = ReplaceWith("startUpdateCheck()")
-    )
-    override suspend fun checkForUpdates(): CResult<Unit> {
-        return fFeatureProvider.getSync<FRpcFeatureApi>()
-            ?.fRpcUpdaterApi
-            ?.startUpdateCheck()
-            ?.map { }
-            ?.toCResult()
-            ?: CResult.failure(IllegalStateException("RPC feature is null"))
-    }
-
     override suspend fun startUpdateCheck(): CResult<Unit> {
         return fFeatureProvider.getSync<FFirmwareUpdateFeatureApi>()
             ?.checkForUpdates()
-            ?: CResult.failure(IllegalStateException("Firmware update feature is null"))
+            ?: CResult.failure(FirmwareUpdateCheckError.RpcUnavailable())
+    }
+
+    /**
+     * @return null while the check has not completed
+     */
+    private fun toCheckResultOrNull(state: FwUpdateState): CResult<Unit>? {
+        return when (state) {
+            FwUpdateState.NoUpdateAvailable,
+            FwUpdateState.UpdateAvailable -> CResult.success(Unit)
+
+            FwUpdateState.BatteryLow -> CResult.failure(FirmwareUpdateCheckError.BatteryLow())
+            FwUpdateState.CouldNotCheckUpdate -> CResult.failure(FirmwareUpdateCheckError.CouldNotCheckUpdate())
+            FwUpdateState.Pending,
+            FwUpdateState.CheckingVersion,
+            FwUpdateState.Updating,
+            FwUpdateState.Preparing,
+            FwUpdateState.DownloadFailure,
+            is FwUpdateState.Uploading,
+            is FwUpdateState.Downloading -> null
+        }
+    }
+
+    /**
+     * A low battery hides the check progress, so [FwUpdateState.BatteryLow] may never be emitted again
+     */
+    private fun toCheckTimeoutError(state: FwUpdateState): FirmwareUpdateCheckError {
+        return when (state) {
+            FwUpdateState.BatteryLow -> FirmwareUpdateCheckError.BatteryLow()
+            else -> FirmwareUpdateCheckError.Timeout()
+        }
+    }
+
+    override suspend fun checkForUpdatesAndAwaitCompletion(): CResult<Unit> {
+        return coroutineScope {
+            // Subscribed before the check starts, the current state is a result of the previous check
+            val resultAsync = async(start = CoroutineStart.UNDISPATCHED) {
+                state.drop(1)
+                    .mapNotNull(::toCheckResultOrNull)
+                    .first()
+            }
+            try {
+                val startResult = startUpdateCheck()
+                if (startResult is CResult.Failure) return@coroutineScope startResult
+                withTimeoutOrNull(UPDATE_CHECK_TIMEOUT) { resultAsync.await() }
+                    ?: CResult.failure(toCheckTimeoutError(state.value))
+            } finally {
+                resultAsync.cancel()
+            }
+        }
     }
 
     // Reset updater when connected to another device
@@ -398,5 +441,9 @@ class FirmwareUpdaterApiImpl(
                 installRequestFlow.emit(FwInstallRequest.NONE)
             }
             .launchIn(scope)
+    }
+
+    private companion object {
+        val UPDATE_CHECK_TIMEOUT = 10.seconds
     }
 }
